@@ -1,0 +1,70 @@
+# Backlog — nomad2k8s
+
+Single source of truth for planned work. Items keep a stable `NK-n` id; ROADMAP.md is generated
+from this file (`npx backlogsync roadmap`) and never edited by hand.
+
+```
+## v0.2.0 — Title <!-- ms: phase=next -->
+
+- [ ] **NK-99 — Short name**: what it is, why, what it touches. <!-- nk: prio=high size=M labels=convert -->
+```
+
+## v0.1.0 — A job in, manifests and a report out <!-- ms: phase=now -->
+
+The smallest converter that is honest: the common shape of a Nomad job becomes manifests, and
+everything else is in the report with what to do about it.
+
+- [x] **NK-1 — Read the job as JSON**: the form `nomad job run -output` and `nomad job inspect`
+  print, wrapped or bare; HCL is refused with the command that turns it into JSON, because Nomad
+  is the parser that knows its own syntax. No dependencies. <!-- nk: prio=high size=S labels=cli ver=main -->
+- [x] **NK-2 — Job types to workloads**: service → Deployment per group, system → DaemonSet,
+  batch → Job, periodic batch → CronJob (schedule, time zone, prohibit_overlap as Forbid);
+  sysbatch reported. Count as replicas (parallelism for a Job). <!-- nk: prio=high size=M labels=convert ver=main -->
+- [x] **NK-3 — Tasks to containers**: docker and podman tasks become containers (image,
+  entrypoint or command, args, env); prestart tasks init containers, prestart sidecars native
+  sidecars; other drivers, poststart/poststop and unknown docker options reported. <!-- nk: prio=high size=M labels=convert ver=main -->
+- [x] **NK-4 — Ports, services and checks**: `to` (or the reserved value) as containerPort and
+  NOMAD_PORT_<label> in env; a Consul service as a Service on the named port; the first check as
+  the readiness probe (a Consul check gates traffic), with check_restart also a liveness probe.
+  A dynamic port without `to`, tags, Connect reported. <!-- nk: prio=high size=M labels=convert ver=main -->
+- [x] **NK-5 — Resources and updates**: memory request and limit (memory_max), CPU MHz as
+  millicores with the assumption reported and no CPU limit (Nomad CPU is a share); max_parallel,
+  min_healthy_time and healthy_deadline as the rolling update; canary and auto_revert reported
+  with Argo Rollouts. <!-- nk: prio=high size=S labels=convert ver=main -->
+- [x] **NK-6 — Templates and the rest of the report**: a static template as a ConfigMap mounted
+  where Nomad renders it (/local, /secrets), static env templates as env; consul-template reads
+  (Vault, Consul), vault, constraints, datacenters, volumes, artifacts, scaling reported with the
+  Kubernetes way. <!-- nk: prio=high size=M labels=report ver=main -->
+- [x] **NK-7 — CLI**: stdout or one file per object (`-o`), the report as text or markdown on
+  stderr, `--strict` exits 3 when something was not translated; golden files for three jobs, and
+  the YAML writer in-tree. <!-- nk: prio=high size=S labels=cli ver=main -->
+- [ ] **NK-8 — Validated against Kubernetes**: CI runs kubeconform over the golden manifests
+  (strict, the cluster's schemas), so a manifest that a cluster would refuse fails the build.
+  <!-- nk: prio=high size=S labels=ci -->
+
+## v0.2.0 — Write the common fixes, not only report them <!-- ms: phase=next -->
+
+Turn the most frequent "not translated" into manifests, each still marked in the report.
+
+- [ ] **NK-9 — Constraints on well-known attributes**: `${attr.kernel.name}`,
+  `${attr.cpu.arch}`, `${node.class}`/`${meta.*}` become nodeSelector on kubernetes.io/os,
+  kubernetes.io/arch, or a label to put on the nodes (said in the report). <!-- nk: prio=med size=S labels=convert -->
+- [ ] **NK-10 — Ingress from routing tags**: Traefik's `traefik.http.routers.*.rule=Host(…)`
+  tags become an Ingress (or a Gateway API HTTPRoute, by flag) for the service. <!-- nk: prio=med size=M labels=convert -->
+- [ ] **NK-11 — Spread and datacenters**: `spread` on `${node.datacenter}` and a multi-dc job
+  become topologySpreadConstraints on topology.kubernetes.io/zone. <!-- nk: prio=low size=S labels=convert -->
+- [ ] **NK-12 — Scaling to an HPA**: a group's scaling block with CPU or memory targets as a
+  HorizontalPodAutoscaler; other policies reported. <!-- nk: prio=low size=S labels=convert -->
+- [ ] **NK-13 — CSI volumes to claims**: a csi group volume as a PersistentVolumeClaim and its
+  volumeMount; a service with one becomes a StatefulSet. <!-- nk: prio=med size=M labels=convert -->
+
+## v0.3.0 — For a real migration <!-- ms: phase=later -->
+
+- [ ] **NK-14 — Canary as an Argo Rollout**: by flag, a Rollout with a canary strategy instead of
+  a Deployment when the job has `canary`. <!-- nk: prio=med size=M labels=convert -->
+- [ ] **NK-15 — Vault templates as ExternalSecrets**: a `{{ with secret "path" }}` template as an
+  ExternalSecret for the External Secrets Operator, mounted at the same path. <!-- nk: prio=med size=M labels=convert -->
+- [ ] **NK-16 — Many jobs at once**: a directory of jobs, or all jobs from a Nomad address
+  (`nomad job inspect` for each), with one report. <!-- nk: prio=low size=M labels=cli -->
+- [ ] **NK-17 — Write-up**: "Nomad to Kubernetes: what maps and what doesn't", on
+  allan-nava.github.io, from the mapping and the report. <!-- nk: prio=med size=S labels=docs -->

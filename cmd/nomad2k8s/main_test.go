@@ -1,0 +1,91 @@
+package main
+
+import (
+	"bytes"
+	"flag"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+var update = flag.Bool("update", false, "rewrite the golden files")
+
+// The golden files are the review: a change to the output is a change to what someone applies
+// to a cluster, so it is regenerated with -update and read as a diff in the same commit.
+func TestGolden(t *testing.T) {
+	inputs, _ := filepath.Glob("../../testdata/*.json")
+	if len(inputs) == 0 {
+		t.Fatal("no fixtures")
+	}
+	for _, in := range inputs {
+		base := strings.TrimSuffix(filepath.Base(in), ".json")
+		var out, errb bytes.Buffer
+		if code := run([]string{"--report", "markdown", in}, &out, &errb); code != 0 {
+			t.Fatalf("%s: exit %d: %s", base, code, errb.String())
+		}
+		for suffix, got := range map[string][]byte{".yaml": out.Bytes(), ".report.md": errb.Bytes()} {
+			golden := filepath.Join("../../testdata/golden", base+suffix)
+			if *update {
+				_ = os.MkdirAll(filepath.Dir(golden), 0o755)
+				if err := os.WriteFile(golden, got, 0o644); err != nil {
+					t.Fatal(err)
+				}
+				continue
+			}
+			want, err := os.ReadFile(golden)
+			if err != nil {
+				t.Fatalf("%v (run go test ./cmd/nomad2k8s -update)", err)
+			}
+			if !bytes.Equal(got, want) {
+				t.Errorf("%s differs from %s (run with -update and read the diff)", base+suffix, golden)
+			}
+		}
+	}
+}
+
+func TestStrictFailsWhenSomethingWasNotTranslated(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"--strict", "../../testdata/web.json"}, &out, &errb); code != 3 {
+		t.Fatalf("exit %d, want 3: the web job has untranslated fields", code)
+	}
+	if out.Len() == 0 {
+		t.Error("the manifests are still written: --strict changes the exit code, not the output")
+	}
+}
+
+func TestOutputDirWritesOneFilePerObject(t *testing.T) {
+	dir := t.TempDir()
+	var out, errb bytes.Buffer
+	if code := run([]string{"-o", dir, "../../testdata/web.json"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	files, _ := filepath.Glob(filepath.Join(dir, "*.yaml"))
+	names := map[string]bool{}
+	for _, f := range files {
+		names[filepath.Base(f)] = true
+	}
+	for _, want := range []string{"deployment-web-api.yaml", "service-web-api.yaml", "configmap-web-api-api-templates.yaml"} {
+		if !names[want] {
+			t.Errorf("no %s in %v", want, names)
+		}
+	}
+}
+
+func TestStdinAndUsageErrors(t *testing.T) {
+	var out, errb bytes.Buffer
+	stdin = strings.NewReader(`{"ID": "x", "TaskGroups": [{"Name": "g", "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "nginx:1.27"}}]}]}`)
+	if code := run([]string{"-"}, &out, &errb); code != 0 || !strings.Contains(out.String(), "image: nginx:1.27") {
+		t.Fatalf("stdin: exit %d\n%s%s", code, out.String(), errb.String())
+	}
+	for _, args := range [][]string{{}, {"a.json", "b.json"}, {"--report", "xml", "a.json"}, {"--nope"}} {
+		out.Reset()
+		errb.Reset()
+		if code := run(args, &out, &errb); code != 2 {
+			t.Errorf("%v: exit %d, want 2", args, code)
+		}
+	}
+	if code := run([]string{"/no/such/job.json"}, &out, &errb); code != 1 {
+		t.Errorf("a missing file: exit %d, want 1", code)
+	}
+}

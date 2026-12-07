@@ -1,0 +1,54 @@
+{
+  "Job": {
+    "ID": "web",
+    "Name": "web",
+    "Namespace": "shop",
+    "Type": "service",
+    "Datacenters": ["dc1", "dc2"],
+    "Constraints": [{"LTarget": "${attr.kernel.name}", "RTarget": "linux", "Operand": "="}],
+    "Update": {"MaxParallel": 1, "Canary": 1, "MinHealthyTime": 10000000000, "HealthyDeadline": 300000000000, "AutoRevert": true},
+    "TaskGroups": [
+      {
+        "Name": "api",
+        "Count": 3,
+        "Networks": [{"Mode": "bridge", "DynamicPorts": [{"Label": "http", "Value": 0, "To": 8080}, {"Label": "metrics", "Value": 0, "To": 0}]}],
+        "Services": [
+          {
+            "Name": "web-api",
+            "PortLabel": "http",
+            "Tags": ["traefik.enable=true"],
+            "Checks": [{"Name": "alive", "Type": "http", "Path": "/health", "Interval": 10000000000, "Timeout": 2000000000}]
+          }
+        ],
+        "Tasks": [
+          {
+            "Name": "migrate",
+            "Driver": "docker",
+            "Lifecycle": {"Hook": "prestart", "Sidecar": false},
+            "Config": {"image": "registry.example/shop/api:1.4.2", "args": ["migrate", "--up"]},
+            "Resources": {"CPU": 100, "MemoryMB": 64}
+          },
+          {
+            "Name": "api",
+            "Driver": "docker",
+            "Config": {"image": "registry.example/shop/api:1.4.2", "args": ["serve", "-listen", ":8080"], "ports": ["http", "metrics"]},
+            "Env": {"LOG_LEVEL": "info", "DB_ADDR": "${NOMAD_UPSTREAM_ADDR_db}"},
+            "Resources": {"CPU": 500, "MemoryMB": 256, "MemoryMaxMB": 512},
+            "Templates": [
+              {"EmbeddedTmpl": "level = info\nformat = json\n", "DestPath": "local/app.conf", "ChangeMode": "restart"},
+              {"EmbeddedTmpl": "DB_PASSWORD={{ with secret \"db/creds\" }}{{ .Data.password }}{{ end }}\n", "DestPath": "secrets/db.env", "Envvars": true}
+            ],
+            "Vault": {"Policies": ["db-read"]}
+          },
+          {
+            "Name": "promtail",
+            "Driver": "exec",
+            "Lifecycle": {"Hook": "prestart", "Sidecar": true},
+            "Config": {"command": "/usr/bin/promtail"},
+            "Resources": {"CPU": 50, "MemoryMB": 64}
+          }
+        ]
+      }
+    ]
+  }
+}

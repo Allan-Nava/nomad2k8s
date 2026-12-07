@@ -1,0 +1,292 @@
+package convert
+
+import (
+	"os"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/Allan-Nava/nomad2k8s/internal/nomad"
+	"github.com/Allan-Nava/nomad2k8s/internal/yaml"
+)
+
+func load(t *testing.T, name string) Result {
+	t.Helper()
+	f, err := os.Open("../../testdata/" + name)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	job, err := nomad.Parse(f)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Convert(job)
+}
+
+// get walks a dotted path: "spec.template.spec.containers.0.image".
+func get(t *testing.T, m *yaml.Map, path string) any {
+	t.Helper()
+	var cur any = m
+	for _, part := range strings.Split(path, ".") {
+		switch c := cur.(type) {
+		case *yaml.Map:
+			v, ok := c.Get(part)
+			if !ok {
+				t.Fatalf("%s: no %q", path, part)
+			}
+			cur = v
+		case yaml.List:
+			i, err := strconv.Atoi(part)
+			if err != nil || i >= len(c) {
+				t.Fatalf("%s: bad index %q (len %d)", path, part, len(c))
+			}
+			cur = c[i]
+		default:
+			t.Fatalf("%s: %q is under a scalar", path, part)
+		}
+	}
+	return cur
+}
+
+func has(m *yaml.Map, path string) bool {
+	var cur any = m
+	for _, part := range strings.Split(path, ".") {
+		switch c := cur.(type) {
+		case *yaml.Map:
+			v, ok := c.Get(part)
+			if !ok {
+				return false
+			}
+			cur = v
+		case yaml.List:
+			i, err := strconv.Atoi(part)
+			if err != nil || i >= len(c) {
+				return false
+			}
+			cur = c[i]
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+func find(t *testing.T, r Result, kind, name string) *yaml.Map {
+	t.Helper()
+	for _, o := range r.Objects {
+		k, _ := o.Get("kind")
+		md, _ := o.Get("metadata")
+		n, _ := md.(*yaml.Map).Get("name")
+		if k == kind && n == name {
+			return o
+		}
+	}
+	t.Fatalf("no %s %s among %d objects", kind, name, len(r.Objects))
+	return nil
+}
+
+func noteAbout(r Result, level Level, words ...string) bool {
+	for _, n := range r.Notes {
+		if n.Level != level {
+			continue
+		}
+		text := strings.ToLower(n.Where + " " + n.What + " " + n.Hint)
+		all := true
+		for _, w := range words {
+			if !strings.Contains(text, strings.ToLower(w)) {
+				all = false
+			}
+		}
+		if all {
+			return true
+		}
+	}
+	return false
+}
+
+func TestServiceJobBecomesADeploymentAndAService(t *testing.T) {
+	r := load(t, "web.json")
+	d := find(t, r, "Deployment", "web-api")
+
+	if get(t, d, "metadata.namespace") != "shop" {
+		t.Error("the job's namespace is the manifests' namespace")
+	}
+	if get(t, d, "spec.replicas") != 3 {
+		t.Error("group count is replicas")
+	}
+	sel := get(t, d, "spec.selector.matchLabels").(*yaml.Map)
+	tmplLabels := get(t, d, "spec.template.metadata.labels").(*yaml.Map)
+	for _, k := range sel.Keys() {
+		a, _ := sel.Get(k)
+		b, _ := tmplLabels.Get(k)
+		if a != b {
+			t.Errorf("selector label %s=%v not on the pod template (%v)", k, a, b)
+		}
+	}
+
+	c := "spec.template.spec.containers.0."
+	if get(t, d, c+"name") != "api" || get(t, d, c+"image") != "registry.example/shop/api:1.4.2" {
+		t.Error("the main task is the first container")
+	}
+	if args := get(t, d, c+"args").(yaml.List); len(args) != 3 || args[2] != ":8080" {
+		t.Errorf("args %v", args)
+	}
+	// The dynamic port with `to` is the container port; the one without is a guess, and said so.
+	if get(t, d, c+"ports.0.name") != "http" || get(t, d, c+"ports.0.containerPort") != 8080 {
+		t.Error("port http is containerPort 8080")
+	}
+	if !noteAbout(r, NotTranslated, "metrics", "port") {
+		t.Error("a dynamic port without `to` has no fixed number: it must be reported")
+	}
+
+	// Memory: MemoryMB is the request, MemoryMaxMB the limit. CPU MHz is a conversion, reported.
+	if get(t, d, c+"resources.requests.memory") != "256Mi" || get(t, d, c+"resources.limits.memory") != "512Mi" {
+		t.Error("memory requests 256Mi, limits 512Mi")
+	}
+	if get(t, d, c+"resources.requests.cpu") != "500m" {
+		t.Errorf("cpu request %v", get(t, d, c+"resources.requests.cpu"))
+	}
+	if !noteAbout(r, Approximated, "cpu", "mhz") {
+		t.Error("CPU in MHz to millicores is an assumption: it must be reported")
+	}
+
+	// A Consul check gates traffic, which is readiness, not liveness.
+	if get(t, d, c+"readinessProbe.httpGet.path") != "/health" || get(t, d, c+"readinessProbe.httpGet.port") != "http" {
+		t.Error("the http check is the readiness probe on the named port")
+	}
+	if get(t, d, c+"readinessProbe.periodSeconds") != 10 || get(t, d, c+"readinessProbe.timeoutSeconds") != 2 {
+		t.Error("interval and timeout carried over in seconds")
+	}
+	if has(d, c+"livenessProbe") {
+		t.Error("no check_restart, no liveness probe")
+	}
+
+	// Env: plain values carried; a Nomad runtime variable reported.
+	envs := get(t, d, c+"env").(yaml.List)
+	found := false
+	for _, e := range envs {
+		if n, _ := e.(*yaml.Map).Get("name"); n == "LOG_LEVEL" {
+			found = true
+		}
+	}
+	if !found {
+		t.Error("LOG_LEVEL is in env")
+	}
+	// The task read its port from NOMAD_PORT_http; with the port fixed, it keeps working.
+	portEnv := false
+	for _, e := range envs {
+		m := e.(*yaml.Map)
+		if n, _ := m.Get("name"); n == "NOMAD_PORT_http" {
+			v, _ := m.Get("value")
+			portEnv = v == "8080"
+		}
+	}
+	if !portEnv {
+		t.Error("NOMAD_PORT_http=8080 in env, as Nomad would have set it")
+	}
+	if !noteAbout(r, NotTranslated, "NOMAD_UPSTREAM_ADDR_db") {
+		t.Error("a Nomad runtime variable has no Kubernetes value: report it")
+	}
+
+	// Lifecycle: prestart becomes an init container; a prestart sidecar a native sidecar.
+	if get(t, d, "spec.template.spec.initContainers.0.name") != "migrate" {
+		t.Error("the prestart task is an init container")
+	}
+	// promtail uses the exec driver: no image, so it is not translated at all.
+	if !noteAbout(r, NotTranslated, "promtail", "exec") {
+		t.Error("a non-docker task is reported, not invented")
+	}
+
+	// Update stanza.
+	if get(t, d, "spec.strategy.rollingUpdate.maxSurge") != 1 || get(t, d, "spec.strategy.rollingUpdate.maxUnavailable") != 0 {
+		t.Error("max_parallel 1 is maxSurge 1, maxUnavailable 0")
+	}
+	if get(t, d, "spec.minReadySeconds") != 10 || get(t, d, "spec.progressDeadlineSeconds") != 300 {
+		t.Error("min_healthy_time and healthy_deadline in seconds")
+	}
+	if !noteAbout(r, NotTranslated, "canary", "argo rollouts") {
+		t.Error("canary has no Deployment equivalent: report it with the way to get it")
+	}
+	if !noteAbout(r, NotTranslated, "auto_revert") {
+		t.Error("auto_revert has no Deployment equivalent: report it")
+	}
+
+	// Templates: a static one becomes a ConfigMap mounted where Nomad wrote it; a Vault one is reported.
+	cm := find(t, r, "ConfigMap", "web-api-api-templates")
+	data := get(t, cm, "data").(*yaml.Map)
+	if v, _ := data.Get("app.conf"); v != "level = info\nformat = json\n" {
+		t.Error("the static template's content is in the ConfigMap")
+	}
+	if !noteAbout(r, NotTranslated, "secrets/db.env", "external secrets") {
+		t.Error("a template that reads Vault is reported, with the Kubernetes way")
+	}
+	if !noteAbout(r, NotTranslated, "vault") {
+		t.Error("the vault stanza is reported")
+	}
+
+	// Constraints and datacenters: scheduling, reported.
+	if !noteAbout(r, NotTranslated, "constraint", "kernel.name") {
+		t.Error("constraints are reported")
+	}
+	if !noteAbout(r, NotTranslated, "datacenters") {
+		t.Error("datacenters are reported")
+	}
+
+	svc := find(t, r, "Service", "web-api")
+	if get(t, svc, "spec.ports.0.port") != 8080 || get(t, svc, "spec.ports.0.targetPort") != "http" {
+		t.Error("the Consul service is a Service on the named port")
+	}
+	if !noteAbout(r, NotTranslated, "traefik.enable=true") {
+		t.Error("service tags (traefik routing) are reported: they become an Ingress or HTTPRoute")
+	}
+}
+
+func TestPeriodicBatchBecomesACronJob(t *testing.T) {
+	r := load(t, "report.json")
+	cj := find(t, r, "CronJob", "report-nightly")
+	if get(t, cj, "spec.schedule") != "0 3 * * *" || get(t, cj, "spec.timeZone") != "Europe/Rome" {
+		t.Error("schedule and time zone")
+	}
+	if get(t, cj, "spec.concurrencyPolicy") != "Forbid" {
+		t.Error("prohibit_overlap is concurrencyPolicy Forbid")
+	}
+	c := "spec.jobTemplate.spec.template.spec."
+	if get(t, cj, c+"restartPolicy") != "Never" {
+		t.Error("a job's pod does not restart in place")
+	}
+	if cmd := get(t, cj, c+"containers.0.command").(yaml.List); cmd[0] != "/report" {
+		t.Errorf("docker command is the container command: %v", cmd)
+	}
+	if get(t, cj, c+"containers.0.resources.requests.cpu") != "1" {
+		t.Errorf("1000 MHz is 1 core: %v", get(t, cj, c+"containers.0.resources.requests.cpu"))
+	}
+}
+
+func TestSystemJobBecomesADaemonSet(t *testing.T) {
+	r := load(t, "agent.json")
+	ds := find(t, r, "DaemonSet", "node-exporter-exporter")
+	if get(t, ds, "spec.template.spec.hostNetwork") != true {
+		t.Error("network_mode host is hostNetwork")
+	}
+	if get(t, ds, "spec.template.spec.containers.0.ports.0.containerPort") != 9100 {
+		t.Error("a reserved port keeps its number")
+	}
+	if !noteAbout(r, NotTranslated, "volume", "proc") {
+		t.Error("a host volume is reported: hostPath is a security decision, not a translation")
+	}
+	if has(ds, "spec.replicas") {
+		t.Error("a DaemonSet has no replicas")
+	}
+}
+
+func TestEveryObjectHasTheToolsLabels(t *testing.T) {
+	for _, f := range []string{"web.json", "report.json", "agent.json"} {
+		for _, o := range load(t, f).Objects {
+			labels := get(t, o, "metadata.labels").(*yaml.Map)
+			if v, _ := labels.Get("app.kubernetes.io/managed-by"); v != "nomad2k8s" {
+				t.Errorf("%s: managed-by label missing", f)
+			}
+		}
+	}
+}

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: test -z "$(gofmt -l .)" || { gofmt -l .; exit 1; }
+      - name: go vet
+        run: go vet ./...
+      - name: Zero dependencies
+        run: |
+          if grep -q '^require' go.mod || [ -s go.sum ]; then
+            echo "::error::nomad2k8s has no dependencies; go.mod gained a require"; exit 1
+          fi
+      - name: Tests and golden files
+        run: go test -race ./...
+
+  # NK-8: every golden manifest against the Kubernetes schemas, strict (an unknown field is an
+  # error), so output a cluster would refuse fails here rather than at kubectl apply.
+  kubeconform:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: kubeconform
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w ghcr.io/yannh/kubeconform:v0.8.0 \
+            -strict -summary -kubernetes-version 1.33.0 testdata/golden/*.yaml
+
+  backlog:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - run: npx --yes backlogsync check

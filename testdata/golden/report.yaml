@@ -1,0 +1,36 @@
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: report-nightly
+  labels:
+    app.kubernetes.io/name: report
+    app.kubernetes.io/component: nightly
+    app.kubernetes.io/managed-by: nomad2k8s
+spec:
+  schedule: 0 3 * * *
+  timeZone: Europe/Rome
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: report
+            app.kubernetes.io/component: nightly
+            app.kubernetes.io/managed-by: nomad2k8s
+        spec:
+          containers:
+            - name: report
+              image: registry.example/report:2.0
+              command:
+                - /report
+              args:
+                - --since
+                - 24h
+              resources:
+                requests:
+                  cpu: "1"
+                  memory: 1024Mi
+                limits:
+                  memory: 1024Mi
+          restartPolicy: Never

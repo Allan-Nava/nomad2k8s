@@ -1,0 +1,15 @@
+{
+  "ID": "report",
+  "Type": "batch",
+  "Periodic": {"Enabled": true, "Spec": "0 3 * * *", "ProhibitOverlap": true, "TimeZone": "Europe/Rome"},
+  "TaskGroups": [
+    {
+      "Name": "nightly",
+      "Count": 1,
+      "Tasks": [
+        {"Name": "report", "Driver": "docker", "Config": {"image": "registry.example/report:2.0", "command": "/report", "args": ["--since", "24h"]},
+         "Resources": {"CPU": 1000, "MemoryMB": 1024}}
+      ]
+    }
+  ]
+}

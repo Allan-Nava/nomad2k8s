@@ -1,0 +1,53 @@
+{
+  "Job": {
+    "ID": "node-exporter",
+    "Type": "system",
+    "TaskGroups": [
+      {
+        "Name": "exporter",
+        "Networks": [
+          {
+            "Mode": "bridge",
+            "ReservedPorts": [
+              {
+                "Label": "metrics",
+                "Value": 9100
+              }
+            ]
+          }
+        ],
+        "Volumes": {
+          "proc": {
+            "Type": "host",
+            "Source": "proc",
+            "ReadOnly": true
+          }
+        },
+        "Tasks": [
+          {
+            "Name": "node-exporter",
+            "Driver": "docker",
+            "Config": {
+              "image": "prom/node-exporter:v1.8.2",
+              "network_mode": "host",
+              "ports": [
+                "metrics"
+              ]
+            },
+            "VolumeMounts": [
+              {
+                "Volume": "proc",
+                "Destination": "/host/proc",
+                "ReadOnly": true
+              }
+            ],
+            "Resources": {
+              "CPU": 100,
+              "MemoryMB": 64
+            }
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "prefix": "NK",
+  "meta": "nk",
+  "name": "nomad2k8s",
+  "labels": {
+    "convert": ["1d76db", "What a Nomad field becomes in Kubernetes"],
+    "report": ["fbca04", "What the report says about it"],
+    "cli": ["0e8a16", "Flags, input, output"],
+    "ci": ["c5def5", "Tests, validation, releases"],
+    "docs": ["0075ca", "README, agent files, write-ups"]
+  },
+  "closeMilestones": true,
+  "syncBody": true
+}
