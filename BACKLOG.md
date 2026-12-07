@@ -38,9 +38,10 @@ everything else is in the report with what to do about it.
 - [x] **NK-7 — CLI**: stdout or one file per object (`-o`), the report as text or markdown on
   stderr, `--strict` exits 3 when something was not translated; golden files for three jobs, and
   the YAML writer in-tree. <!-- nk: prio=high size=S labels=cli ver=main -->
-- [ ] **NK-8 — Validated against Kubernetes**: CI runs kubeconform over the golden manifests
+- [x] **NK-8 — Validated against Kubernetes**: CI runs kubeconform over the golden manifests
   (strict, the cluster's schemas), so a manifest that a cluster would refuse fails the build.
-  <!-- nk: prio=high size=S labels=ci -->
+  Done: the first run on GitHub found the five golden resources valid against Kubernetes 1.33.
+  <!-- nk: prio=high size=S labels=ci ver=main -->
 
 ## v0.2.0 — Write the common fixes, not only report them <!-- ms: phase=next -->
 
