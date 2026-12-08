@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nomad2k8s — turn a Nomad job into Kubernetes manifests, and see what did not translate</title>
+<meta name="description" content="nomad2k8s converts a Nomad job into Kubernetes manifests — Deployments, DaemonSets, CronJobs, Services, probes, ConfigMaps — and reports every field with no equivalent, like a canary or a Vault template, with what to do instead.">
+<meta name="author" content="Allan Nava">
+<link rel="canonical" href="https://allan-nava.github.io/nomad2k8s/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="nomad2k8s">
+<meta property="og:title" content="nomad2k8s — a Nomad job in, Kubernetes manifests out">
+<meta property="og:description" content="The mechanical part of a Nomad to Kubernetes migration, done; the rest in a report, each field with what to do in Kubernetes.">
+<meta property="og:url" content="https://allan-nava.github.io/nomad2k8s/">
+<meta property="og:image" content="https://allan-nava.github.io/nomad2k8s/assets/og-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The nomad2k8s logo: a Nomad job, an arrow, a Kubernetes manifest">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "nomad2k8s", "applicationCategory": "DeveloperApplication", "operatingSystem": "Linux, macOS, Windows", "description": "Turns a Nomad job into Kubernetes manifests and reports what did not translate.", "url": "https://allan-nava.github.io/nomad2k8s/", "codeRepository": "https://github.com/Allan-Nava/nomad2k8s", "license": "https://opensource.org/licenses/MIT", "author": {"@type": "Person", "name": "Allan Nava", "url": "https://allan-nava.github.io/"}}
+</script>
+<script>
+(function () {
+  try {
+    var t = localStorage.getItem('nv-theme');
+    if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t);
+  } catch (e) {}
+})();
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/Allan-Nava/nava-ui@v0.11.0/dist/nava-ui.min.css">
+<link rel="stylesheet" href="assets/site.css">
+</head>
+<body>
+<a class="nv-skip-link" href="#main">Skip to content</a>
+
+<header class="nv-nav">
+  <div class="nv-nav__inner">
+    <a class="nv-nav__brand" href="./">
+      <img class="nv-nav__avatar" src="assets/logo.svg" alt="" width="30" height="30">
+      <span class="nv-nav__name">nomad2k8s</span>
+    </a>
+    <ul class="nv-nav__links">
+      <li><a class="nv-nav__link" href="#mapping">What becomes what</a></li>
+      <li><a class="nv-nav__link" href="#start">Get started</a></li>
+      <li><a class="nv-nav__link" href="https://github.com/Allan-Nava/nomad2k8s">GitHub</a></li>
+    </ul>
+    <button class="nv-nav__icon" type="button" data-nv-theme-toggle>
+      <svg class="nv-icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+      <svg class="nv-icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>
+    </button>
+  </div>
+</header>
+
+<main class="nv-wrap nv-wrap--large" id="main" data-nv-copy>
+
+  <section class="hero">
+    <div class="nv-lede">
+      <p class="nv-lede__kicker">Go · zero dependencies · MIT</p>
+      <h1 class="nv-lede__title">From Nomad to Kubernetes, <span class="nv-em">without losing anything quietly</span>.</h1>
+      <p class="nv-lede__sub">nomad2k8s turns a Nomad job into Kubernetes manifests. The mechanical part — a group is a pod, a task is a container, a Consul service is a Service — it writes for you. The rest — a canary, a Vault template, a placement constraint — has no equivalent that can be written blind, so it goes in a report, each field with what to do instead.</p>
+      <div class="actions">
+        <a class="nv-button nv-button--primary" href="#start">Get started</a>
+        <a class="nv-button" href="#mapping">What becomes what</a>
+        <a class="nv-button" href="https://github.com/Allan-Nava/nomad2k8s">Source on GitHub</a>
+      </div>
+    </div>
+    <img src="assets/logo.svg" alt="" width="148" height="148">
+  </section>
+
+  <section aria-labelledby="look">
+    <h2 id="look">At a glance</h2>
+<pre class="term" tabindex="0"><code><span class="dim">$</span> nomad job run -output web.nomad.hcl &gt; web.json
+<span class="dim">$</span> nomad2k8s web.json &gt; web.yaml
+3 objects written; 10 fields not translated, 3 approximated
+
+<span class="bad">[not translated]</span> group "api": canary = 1
+  → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step
+    and can promote or abort on metrics
+
+<span class="bad">[not translated]</span> group "api", task "api": template "secrets/db.env" is rendered by consul-template
+  → a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the
+    Secret, mounted at the same path
+
+<span class="warn">[approximated]</span> group "api", task "api": cpu = 500 MHz as 500m
+  → Nomad counts MHz, Kubernetes cores: this assumes 1000 MHz is one core. Nomad CPU
+    is a share, not a cap, so no CPU limit is set
+<span class="dim">…</span></code></pre>
+    <p>The whole output for three example jobs — a web service, a periodic batch job and a system job — is in the repository: <a href="https://github.com/Allan-Nava/nomad2k8s/tree/main/testdata/golden">the manifests and their reports</a>. Every golden manifest is checked against the Kubernetes schemas in CI.</p>
+  </section>
+
+  <section aria-labelledby="why">
+    <h2 id="why">Why a report, and not only manifests</h2>
+    <p class="lead">A manifest that applies cleanly can still behave differently from the job it came from. That is the failure a converter must not hide.</p>
+    <ul class="nv-bento">
+      <li class="nv-tile nv-tile--w2">
+        <h3 class="nv-tile__title">It does the mechanical part</h3>
+        <p class="nv-tile__text">Workloads per group, containers, init containers and native sidecars, ports, Services, readiness and liveness probes from the checks, memory and CPU, the rolling update, ConfigMaps for static templates.</p>
+      </li>
+      <li class="nv-tile nv-tile--w2">
+        <h3 class="nv-tile__title">It never invents a value</h3>
+        <p class="nv-tile__text">A dynamic port without <code>to</code> has no number, so none is written. A hostPath volume is a security decision, so it is reported, not created.</p>
+      </li>
+      <li class="nv-tile nv-tile--w2">
+        <h3 class="nv-tile__title">It says what to do</h3>
+        <p class="nv-tile__text">Each untranslated field comes with the Kubernetes way: Argo Rollouts for a canary, External Secrets for Vault, nodeSelector for a constraint, an Ingress for routing tags.</p>
+      </li>
+    </ul>
+  </section>
+
+  <section aria-labelledby="mapping">
+    <h2 id="mapping">What becomes what</h2>
+    <div class="nv-table-wrap" tabindex="0" role="region" aria-label="Nomad to Kubernetes mapping">
+      <table class="nv-table">
+        <thead><tr><th>Nomad</th><th>Kubernetes</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>job <code>type = "service"</code></td><td>a Deployment per group</td><td></td></tr>
+          <tr><td>job <code>type = "system"</code></td><td>a DaemonSet per group</td><td></td></tr>
+          <tr><td>job <code>type = "batch"</code>, <code>periodic</code></td><td>a Job, or a CronJob</td><td><code>prohibit_overlap</code> → <code>concurrencyPolicy: Forbid</code>, <code>time_zone</code> → <code>timeZone</code></td></tr>
+          <tr><td>group <code>count</code></td><td><code>replicas</code></td><td><code>parallelism</code>/<code>completions</code> for a Job</td></tr>
+          <tr><td>task, <code>docker</code> or <code>podman</code></td><td>a container</td><td><code>entrypoint</code>/<code>command</code> → <code>command</code>, <code>args</code> → <code>args</code></td></tr>
+          <tr><td><code>lifecycle { hook = "prestart" }</code></td><td>an init container</td><td>with <code>sidecar = true</code>, a native sidecar (Kubernetes 1.29+)</td></tr>
+          <tr><td>port with <code>to</code>, or static</td><td><code>containerPort</code>, and <code>NOMAD_PORT_&lt;label&gt;</code> in env</td><td>a dynamic port without <code>to</code>: reported</td></tr>
+          <tr><td><code>service</code></td><td>a Service on the named port</td><td>tags and Connect: reported</td></tr>
+          <tr><td>service <code>check</code></td><td><code>readinessProbe</code></td><td>with <code>check_restart</code>, also a <code>livenessProbe</code></td></tr>
+          <tr><td><code>resources { memory, memory_max }</code></td><td>memory request and limit</td><td></td></tr>
+          <tr><td><code>resources { cpu }</code> (MHz)</td><td>CPU request in millicores</td><td>1000 MHz = 1 core assumed; no CPU limit: reported</td></tr>
+          <tr><td><code>update</code></td><td>rolling update, <code>minReadySeconds</code>, <code>progressDeadlineSeconds</code></td><td><code>canary</code>, <code>auto_revert</code>: reported</td></tr>
+          <tr><td>static <code>template</code></td><td>a ConfigMap at the same path</td><td>no restart on change: reported</td></tr>
+          <tr><td>Vault or Consul <code>template</code>, <code>vault</code></td><td>—</td><td>reported, with External Secrets</td></tr>
+          <tr><td><code>constraint</code>, <code>affinity</code>, <code>spread</code>, <code>datacenters</code></td><td>—</td><td>reported, with nodeSelector, affinity, topology spread</td></tr>
+          <tr><td><code>volume</code>, <code>artifact</code>, <code>scaling</code></td><td>—</td><td>reported</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Several of the "reported" rows are planned as manifests in the next versions: nodeSelector from common constraints, an Ingress from Traefik tags, an HPA, claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
+  </section>
+
+  <section aria-labelledby="start">
+    <h2 id="start">Get started</h2>
+<pre tabindex="0"><code>go install github.com/Allan-Nava/nomad2k8s/cmd/nomad2k8s@latest</code></pre>
+    <p>The input is the job as JSON, the form the Nomad API uses. Nomad turns HCL into it, and it is the only parser that knows every version of its own syntax:</p>
+<pre tabindex="0"><code>nomad job run -output job.nomad.hcl &gt; job.json   # from the HCL file, without submitting it
+nomad job inspect web &gt; job.json                 # from a running cluster
+
+nomad2k8s job.json                         # manifests on stdout, report on stderr
+nomad2k8s -o k8s/ job.json                 # one file per object
+nomad2k8s --report markdown job.json 2&gt; report.md
+nomad2k8s --strict job.json                # exit 3 if anything was not translated</code></pre>
+  </section>
+
+  <section aria-labelledby="not">
+    <h2 id="not">What it is not</h2>
+    <p>A migration tool. It writes a starting point and a list of decisions: the manifests are meant to be read, edited and committed, not applied blind. It was written by someone who ran production on Nomad for years and learned Kubernetes from the inside — the mapping is the one you would make by hand, written down once.</p>
+  </section>
+
+</main>
+
+<div class="nv-wrap nv-wrap--large">
+<footer class="nv-footer">
+  <div class="nv-footer__cols">
+    <div>
+      <p class="nv-footer__name">nomad2k8s</p>
+      <p class="nv-footer__text">Turn a Nomad job into Kubernetes manifests, and say what did not translate. Open source under the MIT licence.</p>
+    </div>
+    <div>
+      <h2 class="nv-footer__title">Project</h2>
+      <ul class="nv-footer__list">
+        <li><a class="nv-footer__link" href="https://github.com/Allan-Nava/nomad2k8s">GitHub</a></li>
+        <li><a class="nv-footer__link" href="https://github.com/Allan-Nava/nomad2k8s/blob/main/BACKLOG.md">Backlog</a></li>
+        <li><a class="nv-footer__link" href="https://github.com/Allan-Nava/nomad2k8s/issues">Issues</a></li>
+      </ul>
+    </div>
+    <div>
+      <h2 class="nv-footer__title">Related</h2>
+      <ul class="nv-footer__list">
+        <li><a class="nv-footer__link" href="https://allan-nava.github.io/streamprobe-operator/">streamprobe-operator</a></li>
+        <li><a class="nv-footer__link" href="https://allan-nava.github.io/">Allan Nava</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="nv-footer__bottom"><p>© 2026 <a href="https://allan-nava.github.io/">Allan Nava</a> · MIT</p><p>Styled with <a href="https://allan-nava.github.io/nava-ui/">nava-ui</a></p></div>
+</footer>
+</div>
+
+<script defer src="https://cdn.jsdelivr.net/gh/Allan-Nava/nava-ui@v0.11.0/dist/nava-ui.min.js"></script>
+</body>
+</html>

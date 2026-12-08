@@ -34,7 +34,11 @@ internal/nomad/       the job's JSON model and Parse
 internal/convert/     the mapping and the notes
 internal/yaml/        the ordered YAML writer (write-only)
 testdata/*.json       example jobs; testdata/golden/ their manifests and reports
+docs/                 the GitHub Pages site: index.html (nava-ui from the CDN at a fixed tag),
+                      assets/*.svg drawn by hand; the PNGs are rendered by pages.yml, never committed
 ```
+
+A changed mapping or flag changes `docs/index.html` too (its table and its examples).
 
 ## Commands
 

@@ -1,0 +1,52 @@
+<svg width="512" height="512" viewBox="0 0 512 512" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="nomad2k8s logo">
+  <defs>
+    <linearGradient id="nk-bg" x1="64" y1="24" x2="448" y2="488" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#17274a"/>
+      <stop offset="0.55" stop-color="#0e1830"/>
+      <stop offset="1" stop-color="#0a1020"/>
+    </linearGradient>
+    <linearGradient id="nk-rim" x1="256" y1="8" x2="256" y2="248" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#ffffff" stop-opacity="0.16"/>
+      <stop offset="1" stop-color="#ffffff" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="nk-job" x1="80" y1="140" x2="220" y2="372" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6ee7b7"/>
+      <stop offset="1" stop-color="#10b981"/>
+    </linearGradient>
+    <linearGradient id="nk-k8s" x1="310" y1="140" x2="450" y2="372" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#93c5fd"/>
+      <stop offset="1" stop-color="#3b82f6"/>
+    </linearGradient>
+    <linearGradient id="nk-arrow" x1="214" y1="256" x2="300" y2="256" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#34d399"/>
+      <stop offset="1" stop-color="#60a5fa"/>
+    </linearGradient>
+  </defs>
+
+  <!-- app-icon plate: the same family as segcheck, latencyprobe and streamprobe-operator -->
+  <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#nk-bg)"/>
+  <rect x="8" y="8" width="496" height="496" rx="116" fill="url(#nk-rim)"/>
+  <rect x="8.75" y="8.75" width="494.5" height="494.5" rx="115.25" fill="none" stroke="#ffffff" stroke-opacity="0.09" stroke-width="1.5"/>
+
+  <!-- the Nomad job: a group and its tasks -->
+  <rect x="78" y="150" width="140" height="212" rx="26" stroke="url(#nk-job)" stroke-width="16"/>
+  <g fill="url(#nk-job)">
+    <rect x="106" y="186" width="84" height="30" rx="10"/>
+    <rect x="106" y="241" width="84" height="30" rx="10"/>
+    <rect x="106" y="296" width="84" height="30" rx="10"/>
+  </g>
+
+  <!-- the conversion -->
+  <path d="M232 256 H284" stroke="url(#nk-arrow)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M272 232 L298 256 L272 280" stroke="#60a5fa" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- the Kubernetes manifest: indented lines, as YAML is -->
+  <rect x="310" y="150" width="140" height="212" rx="26" stroke="url(#nk-k8s)" stroke-width="16"/>
+  <g fill="url(#nk-k8s)">
+    <rect x="336" y="186" width="88" height="20" rx="8"/>
+    <rect x="356" y="222" width="68" height="20" rx="8"/>
+    <rect x="356" y="258" width="56" height="20" rx="8"/>
+  </g>
+  <!-- the report: what did not translate, waiting for a person -->
+  <rect x="356" y="296" width="60" height="28" rx="9" stroke="#f59e0b" stroke-width="6" stroke-dasharray="11 7"/>
+</svg>

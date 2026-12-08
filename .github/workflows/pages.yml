@@ -1,0 +1,48 @@
+name: Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ['docs/**', '.github/workflows/pages.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+# The images are drawn as SVG in docs/assets; the PNGs a platform needs (the Apple touch icon,
+# the social card, a raster logo) are rendered here with rsvg-convert, so no binary file and no
+# converter lives in the repository. Two jobs, as in GitHub's starter workflow: deploy-pages
+# finds the artifact only once the job that uploaded it has finished.
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Render the PNGs from the SVGs
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq librsvg2-bin fonts-dejavu-core >/dev/null
+          cd docs/assets
+          rsvg-convert -w 512 -h 512 logo.svg -o logo.png
+          rsvg-convert -w 180 -h 180 logo.svg -o apple-touch-icon.png
+          rsvg-convert -w 1200 -h 630 og-card.svg -o og-card.png
+          ls -l *.png
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5
