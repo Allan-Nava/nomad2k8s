@@ -69,7 +69,7 @@ func scalarValue(v any) any {
 	return v
 }
 
-func (c *converter) hpa(g *nomad.TaskGroup, where, name string) {
+func (c *converter) hpa(g *nomad.TaskGroup, where, name, kind string) {
 	s := g.Scaling
 	if s == nil {
 		return
@@ -122,7 +122,7 @@ func (c *converter) hpa(g *nomad.TaskGroup, where, name string) {
 		return
 	}
 
-	spec := yaml.M("scaleTargetRef", yaml.M("apiVersion", "apps/v1", "kind", "Deployment", "name", name))
+	spec := yaml.M("scaleTargetRef", yaml.M("apiVersion", "apps/v1", "kind", kind, "name", name))
 	if s.Min > 0 {
 		spec.Set("minReplicas", s.Min)
 	}

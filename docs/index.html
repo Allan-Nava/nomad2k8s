@@ -89,7 +89,7 @@
   → Nomad counts MHz, Kubernetes cores: this assumes 1000 MHz is one core. Nomad CPU
     is a share, not a cap, so no CPU limit is set
 <span class="dim">…</span></code></pre>
-    <p>The whole output for three example jobs — a web service, a periodic batch job and a system job — is in the repository: <a href="https://github.com/Allan-Nava/nomad2k8s/tree/main/testdata/golden">the manifests and their reports</a>. Every golden manifest is checked against the Kubernetes schemas in CI.</p>
+    <p>The whole output for four example jobs — a web service, a periodic batch job, a system job and a Postgres with a volume per instance — is in the repository: <a href="https://github.com/Allan-Nava/nomad2k8s/tree/main/testdata/golden">the manifests and their reports</a>. Every golden manifest is checked against the Kubernetes schemas in CI.</p>
   </section>
 
   <section aria-labelledby="why">
@@ -102,7 +102,7 @@
       </li>
       <li class="nv-tile nv-tile--w2">
         <h3 class="nv-tile__title">It never invents a value</h3>
-        <p class="nv-tile__text">A dynamic port without <code>to</code> has no number, so none is written. A hostPath volume is a security decision, so it is reported, not created.</p>
+        <p class="nv-tile__text">A dynamic port without <code>to</code> has no number, so none is written. A hostPath volume is a security decision, so it is reported, not created. The one exception, a claim's size, which the schema requires and the job does not hold, is a placeholder said in the report.</p>
       </li>
       <li class="nv-tile nv-tile--w2">
         <h3 class="nv-tile__title">It says what to do</h3>
@@ -137,11 +137,13 @@
           <tr><td><code>spread</code>, several <code>datacenters</code></td><td><code>topologySpreadConstraints</code> on zone, hostname or a node label, <code>ScheduleAnyway</code></td><td>datacenters as zones and target percentages: approximated</td></tr>
           <tr><td>other <code>constraint</code>s, <code>affinity</code></td><td>—</td><td>reported, with nodeAffinity, podAntiAffinity</td></tr>
           <tr><td><code>scaling</code> (nomad-apm CPU or memory)</td><td>a HorizontalPodAutoscaler</td><td>other sources: reported, with KEDA; <code>cooldown</code> approximated</td></tr>
-          <tr><td><code>volume</code>, <code>artifact</code></td><td>—</td><td>reported</td></tr>
+          <tr><td>CSI <code>volume</code>, per alloc or single-node</td><td>a StatefulSet with a <code>volumeClaimTemplate</code></td><td>size by <code>--volume-size</code> (else a reported placeholder); the data is not moved: reported</td></tr>
+          <tr><td>CSI <code>volume</code>, multi-node</td><td>a PersistentVolumeClaim mounted by the pods</td><td>same notes</td></tr>
+          <tr><td>host <code>volume</code>, <code>artifact</code></td><td>—</td><td>reported</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Several of the "reported" rows are planned as manifests in the next versions: claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
+    <p>Several of the "reported" rows are planned as manifests in the next versions: an Argo Rollout for a canary, ExternalSecrets for Vault templates. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
   </section>
 
   <section aria-labelledby="start">
@@ -194,6 +196,7 @@ nomad2k8s -o k8s/ job.json                 # one file per object
 nomad2k8s --report markdown job.json 2&gt; report.md
 nomad2k8s --strict job.json                # exit 3 if anything was not translated
 
+nomad2k8s --volume-size data=20Gi job.json                    # the size of a CSI volume's claim
 nomad2k8s --ingress-class traefik job.json                    # Traefik routers as Ingresses
 nomad2k8s --route httproute --gateway infra/public job.json   # …or as Gateway API HTTPRoutes</code></pre>
     <p>Exit status: 0 converted, 1 the job could not be read or written, 2 usage error, 3 with <code>--strict</code> when the report has untranslated fields.</p>

@@ -151,11 +151,15 @@ type Periodic struct {
 	TimeZone        string
 }
 
-// Volume is a group volume: host or csi.
+// Volume is a group volume: host or csi. A per_alloc CSI volume gives each allocation its own
+// volume (source[0], source[1]…).
 type Volume struct {
-	Type     string
-	Source   string
-	ReadOnly bool
+	Type           string
+	Source         string
+	ReadOnly       bool
+	AccessMode     string // single-node-writer, multi-node-multi-writer…
+	AttachmentMode string // file-system, block-device
+	PerAlloc       bool
 }
 
 // VolumeMount mounts a group volume into a task.

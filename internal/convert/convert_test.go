@@ -636,3 +636,101 @@ func TestScalingThatCannotBeAnHPA(t *testing.T) {
 		t.Error("scaling a batch job has no HPA equivalent: reported")
 	}
 }
+
+// NK-13: a per-allocation CSI volume makes the group a StatefulSet with a claim per replica; a
+// shared one is a single PersistentVolumeClaim.
+func TestCSIVolumes(t *testing.T) {
+	r := load(t, "postgres.json")
+	for _, o := range r.Objects {
+		if k, _ := o.Get("kind"); k == "Deployment" {
+			t.Fatal("a group with its own disk per instance is not a Deployment")
+		}
+	}
+	ss := find(t, r, "StatefulSet", "postgres-db")
+	if get(t, ss, "spec.replicas") != 3 || get(t, ss, "spec.serviceName") != "postgres" {
+		t.Error("replicas, and serviceName the group's Service")
+	}
+	vct := "spec.volumeClaimTemplates.0."
+	if get(t, ss, vct+"metadata.name") != "data" {
+		t.Error("the per-alloc volume is the claim template")
+	}
+	if get(t, ss, vct+"spec.accessModes.0") != "ReadWriteOnce" {
+		t.Error("single-node-writer is ReadWriteOnce")
+	}
+	if get(t, ss, vct+"spec.resources.requests.storage") != "1Gi" {
+		t.Error("without --volume-size, the placeholder")
+	}
+	if !noteAbout(r, Approximated, "data", "--volume-size") {
+		t.Error("the placeholder size is reported with the flag that sets it")
+	}
+	if !noteAbout(r, NotTranslated, "pg-data", "not moved") {
+		t.Error("the data in the Nomad volume is not moved: say so")
+	}
+
+	// The shared volume: one claim, mounted through the pod's volumes.
+	pvc := find(t, r, "PersistentVolumeClaim", "postgres-db-backups")
+	if get(t, pvc, "spec.accessModes.0") != "ReadWriteMany" {
+		t.Error("multi-node-multi-writer is ReadWriteMany")
+	}
+	vols := get(t, ss, "spec.template.spec.volumes").(yaml.List)
+	found := false
+	for _, v := range vols {
+		if n, _ := v.(*yaml.Map).Get("name"); n == "backups" {
+			pc, _ := v.(*yaml.Map).Get("persistentVolumeClaim")
+			cn, _ := pc.(*yaml.Map).Get("claimName")
+			found = cn == "postgres-db-backups"
+		}
+	}
+	if !found {
+		t.Error("the pod mounts the shared claim by name")
+	}
+
+	// Both mounts on the container.
+	mounts := get(t, ss, "spec.template.spec.containers.0.volumeMounts").(yaml.List)
+	paths := map[string]string{}
+	for _, m := range mounts {
+		n, _ := m.(*yaml.Map).Get("name")
+		p, _ := m.(*yaml.Map).Get("mountPath")
+		paths[n.(string)] = p.(string)
+	}
+	if paths["data"] != "/var/lib/postgresql/data" || paths["backups"] != "/backups" {
+		t.Errorf("mounts %v", paths)
+	}
+	if noteAbout(r, NotTranslated, "volume mount") {
+		t.Error("a CSI volume mount is translated, not reported")
+	}
+}
+
+func TestVolumeSizeFlag(t *testing.T) {
+	f, _ := os.ReadFile("../../testdata/postgres.json")
+	r := convertWith(t, string(f), Options{VolumeSizes: map[string]string{"data": "50Gi", "backups": "200Gi"}})
+	ss := find(t, r, "StatefulSet", "postgres-db")
+	if get(t, ss, "spec.volumeClaimTemplates.0.spec.resources.requests.storage") != "50Gi" {
+		t.Error("--volume-size data=50Gi")
+	}
+	if get(t, find(t, r, "PersistentVolumeClaim", "postgres-db-backups"), "spec.resources.requests.storage") != "200Gi" {
+		t.Error("--volume-size backups=200Gi")
+	}
+	if noteAbout(r, Approximated, "--volume-size") {
+		t.Error("with a size given, no placeholder note")
+	}
+}
+
+// A StatefulSet is what an HPA then scales, and a host volume stays reported.
+func TestStatefulSetScalingAndHostVolumes(t *testing.T) {
+	r := convertJSON(t, `{"ID": "kv", "TaskGroups": [{"Name": "g", "Count": 2,
+	  "Volumes": {"d": {"Type": "csi", "Source": "kv-d", "AccessMode": "single-node-writer"}, "h": {"Type": "host", "Source": "logs"}},
+	  "Scaling": {"Min": 2, "Max": 5, "Policy": {"check": {"c": {"source": "nomad-apm", "query": "avg_cpu", "strategy": {"target-value": {"target": 60}}}}}},
+	  "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "kv:1"},
+	    "VolumeMounts": [{"Volume": "d", "Destination": "/data"}, {"Volume": "h", "Destination": "/logs"}]}]}]}`)
+	find(t, r, "StatefulSet", "kv-g")
+	if get(t, find(t, r, "HorizontalPodAutoscaler", "kv-g"), "spec.scaleTargetRef.kind") != "StatefulSet" {
+		t.Error("the HPA scales the StatefulSet")
+	}
+	if !noteAbout(r, NotTranslated, "host volume", "logs") {
+		t.Error("a host volume is still reported")
+	}
+	if !noteAbout(r, NotTranslated, "volume mount", "/logs") {
+		t.Error("its mount too")
+	}
+}

@@ -26,10 +26,11 @@ $ nomad2k8s web.json > web.yaml
 …
 ```
 
-The full output for three example jobs is in [testdata/golden](testdata/golden): manifests and
+The full output for four example jobs is in [testdata/golden](testdata/golden): manifests and
 reports for a [web service](testdata/golden/web.report.md), a
-[periodic batch job](testdata/golden/report.report.md) and a
-[system job](testdata/golden/agent.report.md).
+[periodic batch job](testdata/golden/report.report.md), a
+[system job](testdata/golden/agent.report.md) and a
+[Postgres with a volume per instance](testdata/golden/postgres.report.md).
 
 ## Install
 
@@ -123,6 +124,7 @@ nomad2k8s -o k8s/ job.json                # one file per object
 nomad2k8s --report markdown job.json 2> report.md
 nomad2k8s --strict job.json               # exit 3 if anything was not translated
 
+nomad2k8s --volume-size data=20Gi --volume-size backups=200Gi job.json   # the size of CSI claims
 nomad2k8s --ingress-class traefik job.json                      # Traefik routers as Ingresses of that class
 nomad2k8s --route httproute --gateway infra/public job.json     # …or as Gateway API HTTPRoutes
 ```
@@ -193,7 +195,10 @@ anything was not translated.
 | `spread` on `${node.datacenter}`, a hostname, `${node.class}`, `${meta.<key>}`; several `datacenters` | `topologySpreadConstraints` (`maxSkew: 1`, `ScheduleAnyway`) on `topology.kubernetes.io/zone`, `kubernetes.io/hostname`, or the node label | datacenters as zones and target percentages: reported (approximated); a system job gets none |
 | other `constraint`s, `affinity` | — | reported, with nodeAffinity / podAntiAffinity (`distinct_hosts`) |
 | `scaling` with nomad-apm `avg_cpu` / `avg_memory` checks (`target-value`) | a HorizontalPodAutoscaler (`autoscaling/v2`): `min`/`max`, CPU or memory utilization, `cooldown` → scale-down window | other sources (Prometheus, Datadog…): reported, with KEDA or prometheus-adapter; disabled or on batch/system: reported |
-| `volume`, `volume_mount`, `artifact` | — | reported: hostPath is a security decision, not a translation |
+| CSI `volume`, `per_alloc` or `single-node-*`, in a service job | a StatefulSet with a `volumeClaimTemplate` per volume (a disk per pod) | the size: `--volume-size`, or a `1Gi` placeholder, reported; the data in the Nomad volume is not moved: reported |
+| CSI `volume`, `multi-node-*` | a PersistentVolumeClaim (`ReadWriteMany` / `ReadOnlyMany`) mounted by the pods | same size and data notes; `block-device` → `volumeMode: Block`, approximated |
+| `volume_mount` of a CSI volume | `volumeMounts` on the container | |
+| host `volume`, `artifact` | — | reported: hostPath is a security decision, not a translation |
 
 Every object carries `app.kubernetes.io/name` (the job), `app.kubernetes.io/component` (the
 group) and `app.kubernetes.io/managed-by: nomad2k8s`. Job `meta` becomes `nomad.meta/<key>`

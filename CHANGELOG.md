@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **CSI volumes become claims, and a disk per instance a StatefulSet** (NK-13). A per_alloc or
+  single-node CSI volume of a service group makes it a StatefulSet with a volumeClaimTemplate; a
+  shared multi-node volume is a PersistentVolumeClaim mounted by every pod; volume mounts become
+  volumeMounts. `--volume-size NAME=SIZE` sets the storage request, otherwise a 1Gi placeholder
+  is reported; the report also says, for every CSI volume, that its data is not moved. A fourth
+  example job, Postgres, shows it.
+
 - **Scaling becomes a HorizontalPodAutoscaler** (NK-12). A group's scaling block with nomad-apm
   checks on CPU or memory and a target-value strategy is an `autoscaling/v2` HPA with the same
   utilization targets, `min` and `max`, and `cooldown` as a scale-down stabilization window.

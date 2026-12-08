@@ -21,6 +21,9 @@
 //	update                   rolling update: max_parallel → maxSurge, min_healthy_time →
 //	                         minReadySeconds, healthy_deadline → progressDeadlineSeconds
 //	template, static         ConfigMap mounted where Nomad renders it (/local, /secrets)
+//	csi volume, per alloc    StatefulSet with a volumeClaimTemplate per volume (NK-13)
+//	or single-node access
+//	csi volume, multi-node   a PersistentVolumeClaim, mounted by the Deployment
 //	scaling (nomad-apm)      HorizontalPodAutoscaler: avg_cpu / avg_memory target-value →
 //	                         Resource utilization, min/max, cooldown → scale-down window (NK-12)
 //	spread, datacenters      topologySpreadConstraints, ScheduleAnyway: datacenter → zone,
@@ -75,6 +78,9 @@ type Options struct {
 	Route string
 	// Gateway is the parent of the HTTPRoutes, "namespace/name" or "name".
 	Gateway string
+	// VolumeSizes is the storage request of a CSI volume's claim, by the job's volume name: the
+	// job does not hold it (the Nomad volume's own spec does).
+	VolumeSizes map[string]string
 }
 
 type converter struct {
@@ -86,6 +92,8 @@ type converter struct {
 	hostNet bool
 	// seen keeps a job-level note from repeating once per group.
 	seen map[string]bool
+	// vols is how the current group's volumes are written (NK-13).
+	vols map[string]volPlan
 }
 
 func (c *converter) note(l Level, where, what, hint string) {
@@ -291,6 +299,11 @@ func (c *converter) group(g *nomad.TaskGroup) {
 	}
 
 	c.hostNet = false
+	c.vols = c.planVolumes(g)
+	stateful := false
+	for _, v := range c.vols {
+		stateful = stateful || v.kind == volTemplate
+	}
 	pod := c.podSpec(g, where, name, ports, order)
 	if pod == nil {
 		return
@@ -320,13 +333,15 @@ func (c *converter) group(g *nomad.TaskGroup) {
 	}
 
 	switch {
+	case c.job.Type == "service" && stateful:
+		c.statefulSet(g, where, name, count, update, tmpl)
 	case c.job.Type == "service":
 		spec := yaml.M("replicas", count, "selector", yaml.M("matchLabels", c.selector(g)))
 		c.deploymentStrategy(where, spec, update)
 		spec.Set("template", tmpl)
 		c.objs = append(c.objs, yaml.M("apiVersion", "apps/v1", "kind", "Deployment",
 			"metadata", c.metadata(name, g), "spec", spec))
-		c.hpa(g, where, name)
+		c.hpa(g, where, name, "Deployment")
 	case c.job.Type == "system":
 		spec := yaml.M("selector", yaml.M("matchLabels", c.selector(g)))
 		if update != nil && update.MaxParallel != nil && *update.MaxParallel > 0 {
@@ -473,12 +488,10 @@ func (c *converter) podSpec(g *nomad.TaskGroup, where, name string, ports map[st
 		pod.Set("initContainers", inits)
 	}
 	pod.Set("containers", main)
-	if len(configMaps) > 0 {
-		pod.Set("volumes", configMaps)
-	}
-	for vname, v := range g.Volumes {
-		c.note(NotTranslated, where, fmt.Sprintf("%s volume %q (source %q)", v.Type, vname, v.Source),
-			"csi: a PersistentVolumeClaim with a StorageClass; host: a hostPath volume, which is a security decision (it opens the node to the pod), so it is not written for you")
+	podVolumes := configMaps
+	podVolumes = append(podVolumes, c.volumes(g, where, name)...)
+	if len(podVolumes) > 0 {
+		pod.Set("volumes", podVolumes)
 	}
 	if len(g.RestartPolicy) > 0 && string(g.RestartPolicy) != "null" && c.job.Type != "batch" {
 		c.note(Approximated, where, "restart policy",
@@ -606,6 +619,14 @@ func (c *converter) container(g *nomad.TaskGroup, t *nomad.Task, where, workload
 		c.note(NotTranslated, where, "artifact downloads", "bake them into the image, or fetch them in an init container")
 	}
 	for _, vm := range t.VolumeMounts {
+		if p, ok := c.vols[vm.Volume]; ok && p.kind != volHost {
+			m := yaml.M("name", dnsName(vm.Volume), "mountPath", vm.Destination)
+			if vm.ReadOnly || p.v.ReadOnly {
+				m.Set("readOnly", true)
+			}
+			mounts = append(mounts, m)
+			continue
+		}
 		c.note(NotTranslated, where, fmt.Sprintf("volume mount %q at %s", vm.Volume, vm.Destination), "see the group's volume")
 	}
 	if v, ok := t.Config["network_mode"].(string); ok && v == "host" {

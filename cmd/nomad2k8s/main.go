@@ -34,6 +34,11 @@ Flags:
   --report FORMAT  the report on stderr: text (default) or markdown
   --strict         exit 3 when something was not translated (the manifests are still written)
 
+Volumes (CSI):
+  --volume-size NAME=SIZE  the storage request of the claim for the job's volume NAME, e.g.
+                           data=20Gi; repeatable. The job does not hold the size (the Nomad
+                           volume does): without it, 1Gi is written as a placeholder and reported
+
 Routing (Traefik router tags on a service):
   --ingress-class NAME   ingressClassName of the Ingresses (default: unset, the cluster's default)
   --route KIND           ingress (default) or httproute (Gateway API)
@@ -59,6 +64,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ingressClass := fs.String("ingress-class", "", "")
 	route := fs.String("route", "ingress", "")
 	gateway := fs.String("gateway", "", "")
+	sizes := sizeFlag{}
+	fs.Var(sizes, "volume-size", "")
 	showVersion := fs.Bool("version", false, "")
 	help := fs.Bool("help", false, "")
 	fs.BoolVar(help, "h", false, "")
@@ -102,7 +109,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nomad2k8s: %v\n", err)
 		return 1
 	}
-	res := convert.ConvertWith(job, convert.Options{IngressClass: *ingressClass, Route: *route, Gateway: *gateway})
+	res := convert.ConvertWith(job, convert.Options{IngressClass: *ingressClass, Route: *route, Gateway: *gateway,
+		VolumeSizes: sizes})
 
 	if *outDir == "" {
 		fmt.Fprint(stdout, yaml.EmitAll(res.Objects))
@@ -124,6 +132,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 		}
 	}
 	return 0
+}
+
+// sizeFlag collects --volume-size NAME=SIZE.
+type sizeFlag map[string]string
+
+func (s sizeFlag) String() string { return "" }
+
+func (s sizeFlag) Set(v string) error {
+	name, size, ok := strings.Cut(v, "=")
+	if !ok || name == "" || size == "" {
+		return fmt.Errorf("--volume-size wants NAME=SIZE, like data=20Gi; got %q", v)
+	}
+	s[name] = size
+	return nil
 }
 
 func writeFiles(dir string, objs []*yaml.Map) error {

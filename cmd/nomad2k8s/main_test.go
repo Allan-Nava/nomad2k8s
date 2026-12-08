@@ -111,3 +111,19 @@ func TestRoutingFlags(t *testing.T) {
 		t.Errorf("--route nginx: exit %d, want 2", code)
 	}
 }
+
+// NK-13: --volume-size, repeatable, reaches the claims; a malformed one is a usage error.
+func TestVolumeSizeFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"--volume-size", "data=50Gi", "--volume-size", "backups=200Gi", "../../testdata/postgres.json"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "storage: 50Gi") || !strings.Contains(out.String(), "storage: 200Gi") {
+		t.Error("both sizes in the claims")
+	}
+	for _, bad := range []string{"data", "=5Gi", "data="} {
+		if code := run([]string{"--volume-size", bad, "../../testdata/postgres.json"}, &out, &errb); code != 2 {
+			t.Errorf("--volume-size %q: exit %d, want 2", bad, code)
+		}
+	}
+}

@@ -1,0 +1,32 @@
+{
+  "Job": {
+    "ID": "postgres",
+    "Namespace": "data",
+    "Type": "service",
+    "TaskGroups": [
+      {
+        "Name": "db",
+        "Count": 3,
+        "Networks": [{"Mode": "bridge", "DynamicPorts": [{"Label": "pg", "To": 5432}]}],
+        "Volumes": {
+          "data": {"Type": "csi", "Source": "pg-data", "PerAlloc": true, "AccessMode": "single-node-writer", "AttachmentMode": "file-system"},
+          "backups": {"Type": "csi", "Source": "pg-backups", "AccessMode": "multi-node-multi-writer", "AttachmentMode": "file-system"}
+        },
+        "Services": [{"Name": "postgres", "PortLabel": "pg", "Checks": [{"Name": "tcp", "Type": "tcp", "Interval": 10000000000, "Timeout": 2000000000}]}],
+        "Tasks": [
+          {
+            "Name": "postgres",
+            "Driver": "docker",
+            "Config": {"image": "postgres:17.2", "ports": ["pg"]},
+            "Env": {"PGDATA": "/var/lib/postgresql/data/pgdata"},
+            "VolumeMounts": [
+              {"Volume": "data", "Destination": "/var/lib/postgresql/data"},
+              {"Volume": "backups", "Destination": "/backups"}
+            ],
+            "Resources": {"CPU": 2000, "MemoryMB": 4096}
+          }
+        ]
+      }
+    ]
+  }
+}

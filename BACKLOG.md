@@ -79,8 +79,15 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   JSON shapes HCL blocks take. Other sources are reported with KEDA or prometheus-adapter; a
   disabled block, a block with no usable check, or scaling on a batch or system job writes no
   HPA and says so. <!-- nk: prio=low size=S labels=convert ver=main -->
-- [ ] **NK-13 — CSI volumes to claims**: a csi group volume as a PersistentVolumeClaim and its
-  volumeMount; a service with one becomes a StatefulSet. <!-- nk: prio=med size=M labels=convert -->
+- [x] **NK-13 — CSI volumes to claims**: a csi group volume as a PersistentVolumeClaim and its
+  volumeMount; a service with one becomes a StatefulSet. Done: a per_alloc or single-node CSI
+  volume of a service group makes it a StatefulSet (serviceName the group's Service) with a
+  volumeClaimTemplate per volume; a multi-node one is a PersistentVolumeClaim mounted by the pods
+  (access modes mapped, block-device as volumeMode Block, approximated); task volume_mounts are
+  container volumeMounts; host volumes stay reported. The size comes from `--volume-size
+  NAME=SIZE`, else a reported 1Gi placeholder; every CSI volume reports that its data is not
+  moved. A canary on a StatefulSet points at rollingUpdate.partition; an HPA scales the
+  StatefulSet. New example job: Postgres. <!-- nk: prio=med size=M labels=convert,cli ver=main -->
 
 - [x] **NK-18 — Releases, an image and a cask**: a tag publishes everything at once —
   binaries for linux, darwin and windows on amd64 and arm64, `checksums.txt` signed with cosign

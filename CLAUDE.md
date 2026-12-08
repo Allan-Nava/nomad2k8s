@@ -13,7 +13,9 @@ package comment of `internal/convert` is the same mapping, for the code.
 - **The report is the product.** A Nomad field that has no Kubernetes equivalent, or only an
   approximate one, becomes a `Note` (`NotTranslated` or `Approximated`) with where it was, what
   happened and what to do in Kubernetes. Never drop a field silently, and never invent a value:
-  a dynamic port without `to` has no number, so no number is written.
+  a dynamic port without `to` has no number, so no number is written. The single exception is a
+  value the Kubernetes schema requires and the job does not hold — a claim's storage size — which
+  gets a visible placeholder (`1Gi`), an Approximated note, and a flag to set it (`--volume-size`).
 - **Zero dependencies.** `go.mod` has no `require`. The YAML writer is `internal/yaml`; the input
   is JSON because Nomad turns HCL into it (`nomad job run -output`).
 - **Security decisions are not translations.** hostPath volumes, privileged containers and host
