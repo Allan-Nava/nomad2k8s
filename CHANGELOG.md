@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-08
+
+The first published release. A Nomad job in its JSON form becomes Kubernetes manifests, and
+every field with no equivalent is in a report that says what to do instead: the mechanical half
+of a migration, done, and the other half written down. Beyond the core mapping, the common
+fixes are written rather than only reported: constraints as a nodeSelector, spreads and
+datacenters as topology spread constraints, Traefik routers as an Ingress or an HTTPRoute,
+scaling as a HorizontalPodAutoscaler, and CSI volumes as claims, with a StatefulSet for a disk
+per instance. Binaries, a signed multi-arch image and a Homebrew cask come from one tag; the
+site is <https://allan-nava.github.io/nomad2k8s/>.
+
+A v0.1.0 tag existed for a few hours and published nothing: its release workflow named an
+action version that does not exist (`sigstore/cosign-installer@v4`). The tag was removed, CI now
+resolves every action reference on each push, and everything listed for 0.1.0 ships here.
+
 ### Added
 
 - **CSI volumes become claims, and a disk per instance a StatefulSet** (NK-13). A per_alloc or
@@ -25,17 +40,6 @@ All notable changes to this project are documented here. The format follows
   `maxSkew: 1` and `whenUnsatisfiable: ScheduleAnyway` on the zone, `kubernetes.io/hostname` or a
   node label, and a job over several datacenters spreads across zones. Datacenters read as zones
   and Nomad's target percentages are reported as approximations.
-
-## [0.1.0] - 2026-12-08
-
-The first release. A Nomad job in its JSON form becomes Kubernetes manifests, and every field
-with no equivalent is in a report that says what to do instead: the mechanical half of a
-migration, done, and the other half written down. Constraints on the kernel, the architecture,
-node classes and meta already become a nodeSelector, and Traefik routers an Ingress or an
-HTTPRoute. Binaries, a signed multi-arch image and a Homebrew cask come from one tag; the site is
-<https://allan-nava.github.io/nomad2k8s/>.
-
-### Added
 
 - **Releases: binaries, a Docker image and a Homebrew cask** (NK-18). From one tag: archives
   for linux, macOS and Windows on amd64 and arm64, signed checksums (cosign, keyless) and an
@@ -69,5 +73,5 @@ HTTPRoute. Binaries, a signed multi-arch image and a Homebrew cask come from one
 - **A logo and a site**: <https://allan-nava.github.io/nomad2k8s/>, with the mapping table, the
   report, how to install and how to use it in CI.
 
-[Unreleased]: https://github.com/Allan-Nava/nomad2k8s/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/Allan-Nava/nomad2k8s/releases/tag/v0.1.0
+[Unreleased]: https://github.com/Allan-Nava/nomad2k8s/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/Allan-Nava/nomad2k8s/releases/tag/v0.2.0

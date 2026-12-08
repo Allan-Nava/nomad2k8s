@@ -11,28 +11,28 @@
 | Milestone | Phase | Progress | Open | Shipped |
 |---|---|---|---|---|
 | **v0.1.0 — A job in, manifests and a report out** | shipped | `##########` 100% | 0 | 8 |
-| **v0.2.0 — Write the common fixes, not only report them** | next | `##########` 100% | 0 | 6 |
-| **v0.3.0 — For a real migration** | later | `..........` 0% | 4 | 0 |
+| **v0.2.0 — Write the common fixes, not only report them** | shipped | `##########` 100% | 0 | 6 |
+| **v0.3.0 — For a real migration** | next | `..........` 0% | 4 | 0 |
 
 ## v0.1.0 — A job in, manifests and a report out
 
-- [x] **NK-1** — Read the job as JSON · high · S · cli · `0.1.0`
-- [x] **NK-2** — Job types to workloads · high · M · convert · `0.1.0`
-- [x] **NK-3** — Tasks to containers · high · M · convert · `0.1.0`
-- [x] **NK-4** — Ports, services and checks · high · M · convert · `0.1.0`
-- [x] **NK-5** — Resources and updates · high · S · convert · `0.1.0`
-- [x] **NK-6** — Templates and the rest of the report · high · M · report · `0.1.0`
-- [x] **NK-7** — CLI · high · S · cli · `0.1.0`
-- [x] **NK-8** — Validated against Kubernetes · high · S · ci · `0.1.0`
+- [x] **NK-1** — Read the job as JSON · high · S · cli · `0.2.0`
+- [x] **NK-2** — Job types to workloads · high · M · convert · `0.2.0`
+- [x] **NK-3** — Tasks to containers · high · M · convert · `0.2.0`
+- [x] **NK-4** — Ports, services and checks · high · M · convert · `0.2.0`
+- [x] **NK-5** — Resources and updates · high · S · convert · `0.2.0`
+- [x] **NK-6** — Templates and the rest of the report · high · M · report · `0.2.0`
+- [x] **NK-7** — CLI · high · S · cli · `0.2.0`
+- [x] **NK-8** — Validated against Kubernetes · high · S · ci · `0.2.0`
 
 ## v0.2.0 — Write the common fixes, not only report them
 
-- [x] **NK-9** — Constraints on well-known attributes · med · S · convert · `0.1.0`
-- [x] **NK-10** — Ingress from routing tags · med · M · convert, cli · `0.1.0`
-- [x] **NK-11** — Spread and datacenters · low · S · convert · `main`
-- [x] **NK-12** — Scaling to an HPA · low · S · convert · `main`
-- [x] **NK-13** — CSI volumes to claims · med · M · convert, cli · `main`
-- [x] **NK-18** — Releases, an image and a cask · high · M · ci, docs · `0.1.0`
+- [x] **NK-9** — Constraints on well-known attributes · med · S · convert · `0.2.0`
+- [x] **NK-10** — Ingress from routing tags · med · M · convert, cli · `0.2.0`
+- [x] **NK-11** — Spread and datacenters · low · S · convert · `0.2.0`
+- [x] **NK-12** — Scaling to an HPA · low · S · convert · `0.2.0`
+- [x] **NK-13** — CSI volumes to claims · med · M · convert, cli · `0.2.0`
+- [x] **NK-18** — Releases, an image and a cask · high · M · ci, docs · `0.2.0`
 
 ## v0.3.0 — For a real migration
 
