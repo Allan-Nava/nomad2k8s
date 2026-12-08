@@ -88,6 +88,8 @@ spec:
         - name: api-templates
           configMap:
             name: web-api-api-templates
+      nodeSelector:
+        kubernetes.io/os: linux
 ---
 apiVersion: v1
 kind: Service

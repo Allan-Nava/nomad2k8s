@@ -16,7 +16,7 @@ One static Go binary, zero dependencies.
 ```console
 $ nomad job run -output web.nomad.hcl > web.json
 $ nomad2k8s web.json > web.yaml
-3 objects written; 10 fields not translated, 3 approximated
+3 objects written; 9 fields not translated, 3 approximated
 
 [not translated] group "api": canary = 1
   → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step and can promote or abort on metrics
@@ -74,7 +74,9 @@ Exit status: 0 converted, 1 the job could not be read or written, 2 usage error,
 | `update { max_parallel, min_healthy_time, healthy_deadline }` | `maxSurge` (with `maxUnavailable: 0`), `minReadySeconds`, `progressDeadlineSeconds` | `canary`, `auto_revert`: reported |
 | `template` with static content | a ConfigMap mounted at the same path (`/local`, `/secrets`) | `change_mode` restart does not happen on a ConfigMap change: reported |
 | `template` reading Vault or Consul, `vault` | — | reported, with External Secrets / Vault Agent Injector |
-| `constraint`, `affinity`, `spread`, `datacenters` | — | reported, with nodeSelector / affinity / topology spread |
+| `constraint` on `${attr.kernel.name}`, `${attr.cpu.arch}` (equality) | `nodeSelector` on `kubernetes.io/os`, `kubernetes.io/arch` | exact |
+| `constraint` on `${node.class}`, `${meta.<key>}` (equality) | `nodeSelector` on `node-class`, `<key>` | the label must be put on the nodes: reported with the `kubectl label` |
+| other `constraint`s, `affinity`, `spread`, `datacenters` | — | reported, with nodeAffinity / podAntiAffinity (`distinct_hosts`) / topology spread |
 | `volume`, `volume_mount`, `artifact`, `scaling` | — | reported: hostPath is a security decision, not a translation |
 
 Every object carries `app.kubernetes.io/name` (the job), `app.kubernetes.io/component` (the

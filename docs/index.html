@@ -74,7 +74,7 @@
     <h2 id="look">At a glance</h2>
 <pre class="term" tabindex="0"><code><span class="dim">$</span> nomad job run -output web.nomad.hcl &gt; web.json
 <span class="dim">$</span> nomad2k8s web.json &gt; web.yaml
-3 objects written; 10 fields not translated, 3 approximated
+3 objects written; 9 fields not translated, 3 approximated
 
 <span class="bad">[not translated]</span> group "api": canary = 1
   → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step
@@ -130,12 +130,14 @@
           <tr><td><code>update</code></td><td>rolling update, <code>minReadySeconds</code>, <code>progressDeadlineSeconds</code></td><td><code>canary</code>, <code>auto_revert</code>: reported</td></tr>
           <tr><td>static <code>template</code></td><td>a ConfigMap at the same path</td><td>no restart on change: reported</td></tr>
           <tr><td>Vault or Consul <code>template</code>, <code>vault</code></td><td>—</td><td>reported, with External Secrets</td></tr>
-          <tr><td><code>constraint</code>, <code>affinity</code>, <code>spread</code>, <code>datacenters</code></td><td>—</td><td>reported, with nodeSelector, affinity, topology spread</td></tr>
+          <tr><td><code>constraint</code> on <code>${attr.kernel.name}</code>, <code>${attr.cpu.arch}</code></td><td><code>nodeSelector</code> on <code>kubernetes.io/os</code>, <code>kubernetes.io/arch</code></td><td>exact</td></tr>
+          <tr><td><code>constraint</code> on <code>${node.class}</code>, <code>${meta.*}</code></td><td><code>nodeSelector</code> on a node label</td><td>the label must be put on the nodes: reported</td></tr>
+          <tr><td>other <code>constraint</code>s, <code>affinity</code>, <code>spread</code>, <code>datacenters</code></td><td>—</td><td>reported, with nodeAffinity, podAntiAffinity, topology spread</td></tr>
           <tr><td><code>volume</code>, <code>artifact</code>, <code>scaling</code></td><td>—</td><td>reported</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Several of the "reported" rows are planned as manifests in the next versions: nodeSelector from common constraints, an Ingress from Traefik tags, an HPA, claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
+    <p>Several of the "reported" rows are planned as manifests in the next versions: an Ingress from Traefik tags, an HPA, claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
   </section>
 
   <section aria-labelledby="start">

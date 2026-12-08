@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Constraints become a nodeSelector** (NK-9). An equality constraint on `${attr.kernel.name}`
+  or `${attr.cpu.arch}` is `kubernetes.io/os` or `kubernetes.io/arch`, exactly; one on
+  `${node.class}` or `${meta.<key>}` becomes a node label, reported with the `kubectl label` that
+  makes it true. Conflicting constraints and other operators stay in the report, and
+  `distinct_hosts` points at podAntiAffinity.
+
 - **A Nomad job in, Kubernetes manifests and a report out** (NK-1 to NK-7). The job's JSON form
   (`nomad job run -output`, `nomad job inspect`) becomes Deployments, DaemonSets, Jobs and
   CronJobs per group, containers with init containers and native sidecars, Services with

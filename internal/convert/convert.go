@@ -21,6 +21,8 @@
 //	update                   rolling update: max_parallel → maxSurge, min_healthy_time →
 //	                         minReadySeconds, healthy_deadline → progressDeadlineSeconds
 //	template, static         ConfigMap mounted where Nomad renders it (/local, /secrets)
+//	constraint, equality     nodeSelector: kernel → kubernetes.io/os, cpu.arch →
+//	                         kubernetes.io/arch, node.class and meta.* → a node label (NK-9)
 package convert
 
 import (
@@ -66,9 +68,19 @@ type converter struct {
 	objs  []*yaml.Map
 	// hostNet is set by a task whose docker config asks for the host network.
 	hostNet bool
+	// seen keeps a job-level note from repeating once per group.
+	seen map[string]bool
 }
 
 func (c *converter) note(l Level, where, what, hint string) {
+	key := string(l) + "\x00" + where + "\x00" + what
+	if c.seen[key] {
+		return
+	}
+	if c.seen == nil {
+		c.seen = map[string]bool{}
+	}
+	c.seen[key] = true
 	c.notes = append(c.notes, Note{l, where, what, hint})
 }
 
@@ -93,9 +105,6 @@ func (c *converter) jobNotes() {
 		c.note(NotTranslated, where, "datacenters "+strings.Join(j.Datacenters, ", "),
 			"a cluster usually spans one region: spread across zones with topologySpreadConstraints on topology.kubernetes.io/zone, or deploy to one cluster per data centre")
 	}
-	for _, k := range j.Constraints {
-		c.constraint(where, k)
-	}
 	if len(j.Affinities) > 0 {
 		c.note(NotTranslated, where, "affinities", "nodeAffinity with preferredDuringSchedulingIgnoredDuringExecution")
 	}
@@ -108,9 +117,58 @@ func (c *converter) jobNotes() {
 	}
 }
 
-func (c *converter) constraint(where string, k nomad.Constraint) {
-	c.note(NotTranslated, where, "constraint "+k.String(),
-		"nodeSelector or nodeAffinity on a node label; Nomad attributes like ${attr.kernel.name} map to well-known labels such as kubernetes.io/os")
+var labelValue = regexp.MustCompile(`^([A-Za-z0-9]([-A-Za-z0-9_.]{0,61}[A-Za-z0-9])?)$`)
+
+// placement turns a constraint into a nodeSelector entry when it is an equality on an attribute
+// with a node label (NK-9), and reports it otherwise. The kernel and the CPU architecture are
+// Kubernetes' own labels, so they translate exactly; a node class or a meta value becomes a label
+// that someone has to put on the nodes, which the note says.
+func (c *converter) placement(where string, k nomad.Constraint, sel *yaml.Map) {
+	what := "constraint " + strings.TrimSpace(k.String())
+	switch k.Operand {
+	case "distinct_hosts":
+		c.note(NotTranslated, where, what,
+			"podAntiAffinity, requiredDuringSchedulingIgnoredDuringExecution, on topologyKey kubernetes.io/hostname")
+		return
+	case "distinct_property":
+		c.note(NotTranslated, where, what, "topologySpreadConstraints on the node label that holds the property")
+		return
+	case "=", "==", "is":
+	default:
+		c.note(NotTranslated, where, what,
+			"a nodeSelector only says equal: use nodeAffinity (In, NotIn, Exists, Gt, Lt) on a node label, or label the nodes that qualify")
+		return
+	}
+
+	var key string
+	exact := false
+	switch {
+	case k.LTarget == "${attr.kernel.name}":
+		key, exact = "kubernetes.io/os", true
+	case k.LTarget == "${attr.cpu.arch}":
+		key, exact = "kubernetes.io/arch", true
+	case k.LTarget == "${node.class}":
+		key = "node-class"
+	case strings.HasPrefix(k.LTarget, "${meta.") && strings.HasSuffix(k.LTarget, "}"):
+		key = strings.TrimSuffix(strings.TrimPrefix(k.LTarget, "${meta."), "}")
+	}
+	if key == "" || !labelValue.MatchString(k.RTarget) || (!exact && !labelValue.MatchString(key)) {
+		c.note(NotTranslated, where, what,
+			"nodeSelector or nodeAffinity on a node label that carries the same fact; Nomad's node attributes have no labels of their own")
+		return
+	}
+	if have, ok := sel.Get(key); ok {
+		if have != k.RTarget {
+			c.note(NotTranslated, where, fmt.Sprintf("%s: conflict, the pod already selects %s=%v", what, key, have),
+				"two constraints want different values of the same label: no node satisfies both; keep one")
+		}
+		return
+	}
+	sel.Set(key, k.RTarget)
+	if !exact {
+		c.note(Approximated, where, fmt.Sprintf("%s as nodeSelector %s=%s", what, key, k.RTarget),
+			fmt.Sprintf("label the nodes that qualify: kubectl label node <name> %s=%s", key, k.RTarget))
+	}
 }
 
 var invalid = regexp.MustCompile(`[^a-z0-9-]+`)
@@ -180,8 +238,18 @@ func (c *converter) group(g *nomad.TaskGroup) {
 		name = dnsName(c.job.Name)
 	}
 
+	// Placement: the job's constraints, the group's, and its tasks' all constrain the pod.
+	sel := yaml.M()
+	for _, k := range c.job.Constraints {
+		c.placement(fmt.Sprintf("job %q", c.job.Name), k, sel)
+	}
 	for _, k := range g.Constraints {
-		c.constraint(where, k)
+		c.placement(where, k, sel)
+	}
+	for _, t := range g.Tasks {
+		for _, k := range t.Constraints {
+			c.placement(fmt.Sprintf("%s, task %q", where, t.Name), k, sel)
+		}
 	}
 
 	// Ports.
@@ -214,6 +282,9 @@ func (c *converter) group(g *nomad.TaskGroup) {
 	pod := c.podSpec(g, where, name, ports, order)
 	if pod == nil {
 		return
+	}
+	if sel.Len() > 0 {
+		pod.Set("nodeSelector", sel)
 	}
 	if hostNetwork || c.hostNet {
 		pod.Set("hostNetwork", true)
@@ -506,9 +577,6 @@ func (c *converter) container(g *nomad.TaskGroup, t *nomad.Task, where, workload
 	if len(t.Vault) > 0 && string(t.Vault) != "null" {
 		c.note(NotTranslated, where, "vault stanza (a Vault token in the task)",
 			"External Secrets Operator or the Vault Agent Injector, with Kubernetes auth in Vault")
-	}
-	for _, k := range t.Constraints {
-		c.constraint(where, k)
 	}
 	if len(t.Artifacts) > 0 {
 		c.note(NotTranslated, where, "artifact downloads", "bake them into the image, or fetch them in an init container")

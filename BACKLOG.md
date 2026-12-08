@@ -47,9 +47,14 @@ everything else is in the report with what to do about it.
 
 Turn the most frequent "not translated" into manifests, each still marked in the report.
 
-- [ ] **NK-9 — Constraints on well-known attributes**: `${attr.kernel.name}`,
+- [x] **NK-9 — Constraints on well-known attributes**: `${attr.kernel.name}`,
   `${attr.cpu.arch}`, `${node.class}`/`${meta.*}` become nodeSelector on kubernetes.io/os,
-  kubernetes.io/arch, or a label to put on the nodes (said in the report). <!-- nk: prio=med size=S labels=convert -->
+  kubernetes.io/arch, or a label to put on the nodes (said in the report). Done: equality
+  constraints (`=`, `==`, `is`) of the job, the group and its tasks all select the pod's nodes;
+  os and arch exactly, a node class or meta value as `node-class`/`<key>` with an approximated
+  note giving the `kubectl label` to run; two constraints wanting different values of one label
+  reported as a conflict; other operands reported, `distinct_hosts` with podAntiAffinity.
+  <!-- nk: prio=med size=S labels=convert ver=main -->
 - [ ] **NK-10 — Ingress from routing tags**: Traefik's `traefik.http.routers.*.rule=Host(…)`
   tags become an Ingress (or a Gateway API HTTPRoute, by flag) for the service. <!-- nk: prio=med size=M labels=convert -->
 - [ ] **NK-11 — Spread and datacenters**: `spread` on `${node.datacenter}` and a multi-dc job

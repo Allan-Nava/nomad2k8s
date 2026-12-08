@@ -1,11 +1,10 @@
 # nomad2k8s report: job `web`
 
-3 objects written; **10 fields not translated**, 3 approximated.
+3 objects written; **9 fields not translated**, 3 approximated.
 
 | | Where | What | In Kubernetes |
 |---|---|---|---|
 | 🔴 not translated | job "web" | datacenters dc1, dc2 | a cluster usually spans one region: spread across zones with topologySpreadConstraints on topology.kubernetes.io/zone, or deploy to one cluster per data centre |
-| 🔴 not translated | job "web" | constraint ${attr.kernel.name} = linux | nodeSelector or nodeAffinity on a node label; Nomad attributes like ${attr.kernel.name} map to well-known labels such as kubernetes.io/os |
 | 🔴 not translated | group "api" | dynamic port "metrics" has no `to`: no fixed number inside the task | give it `to = <port>` in the job, or pick the containerPort by hand; the task reads NOMAD_PORT_metrics |
 | 🔴 not translated | group "api", task "api" | env DB_ADDR = "${NOMAD_UPSTREAM_ADDR_db}" uses ${NOMAD_UPSTREAM_ADDR_db} | Nomad runtime variables have no value in Kubernetes: a Service DNS name for an upstream, the downward API for node and pod fields |
 | 🔴 not translated | group "api", task "api" | template "secrets/db.env" is rendered by consul-template | a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the Secret, mounted at the same path |

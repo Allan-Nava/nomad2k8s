@@ -226,8 +226,15 @@ func TestServiceJobBecomesADeploymentAndAService(t *testing.T) {
 	}
 
 	// Constraints and datacenters: scheduling, reported.
-	if !noteAbout(r, NotTranslated, "constraint", "kernel.name") {
-		t.Error("constraints are reported")
+	// NK-9: a constraint on the kernel is the well-known os label, exactly: no note.
+	if !has(d, "spec.template.spec.nodeSelector") {
+		t.Fatal("no nodeSelector")
+	}
+	if os, _ := get(t, d, "spec.template.spec.nodeSelector").(*yaml.Map).Get("kubernetes.io/os"); os != "linux" {
+		t.Error("${attr.kernel.name} = linux is nodeSelector kubernetes.io/os: linux")
+	}
+	if noteAbout(r, NotTranslated, "constraint", "kernel.name") {
+		t.Error("a translated constraint is not reported as untranslated")
 	}
 	if !noteAbout(r, NotTranslated, "datacenters") {
 		t.Error("datacenters are reported")
@@ -288,5 +295,82 @@ func TestEveryObjectHasTheToolsLabels(t *testing.T) {
 				t.Errorf("%s: managed-by label missing", f)
 			}
 		}
+	}
+}
+
+func convertJSON(t *testing.T, js string) Result {
+	t.Helper()
+	job, err := nomad.Parse(strings.NewReader(js))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return Convert(job)
+}
+
+// NK-9: constraints on well-known attributes become a nodeSelector; the rest stays in the report.
+func TestConstraintsBecomeANodeSelector(t *testing.T) {
+	r := convertJSON(t, `{"ID": "batchy", "Constraints": [{"LTarget": "${attr.kernel.name}", "RTarget": "linux", "Operand": "="}],
+	  "TaskGroups": [{"Name": "g",
+	    "Constraints": [
+	      {"LTarget": "${attr.cpu.arch}", "RTarget": "arm64", "Operand": "=="},
+	      {"LTarget": "${node.class}", "RTarget": "gpu", "Operand": "="},
+	      {"LTarget": "${meta.rack}", "RTarget": "r1", "Operand": "is"},
+	      {"LTarget": "${attr.os.version}", "RTarget": ">= 22.04", "Operand": "version"},
+	      {"Operand": "distinct_hosts", "RTarget": "true"}
+	    ],
+	    "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"},
+	      "Constraints": [{"LTarget": "${node.unique.name}", "RTarget": "^web-", "Operand": "regexp"}]}]}]}`)
+	d := find(t, r, "Deployment", "batchy-g")
+	sel := get(t, d, "spec.template.spec.nodeSelector").(*yaml.Map)
+	want := map[string]string{
+		"kubernetes.io/os":   "linux",
+		"kubernetes.io/arch": "arm64",
+		"node-class":         "gpu",
+		"rack":               "r1",
+	}
+	for k, v := range want {
+		if got, _ := sel.Get(k); got != v {
+			t.Errorf("nodeSelector %s = %v, want %s", k, got, v)
+		}
+	}
+	if sel.Len() != len(want) {
+		t.Errorf("nodeSelector has %v, want only %v", sel.Keys(), want)
+	}
+	// os and arch are Kubernetes' own labels: exact. A node class or meta value needs the label
+	// on the nodes, which nothing does for you: approximated, saying which label.
+	if noteAbout(r, Approximated, "kernel.name") || noteAbout(r, Approximated, "cpu.arch") {
+		t.Error("os and arch translate exactly: no note")
+	}
+	if !noteAbout(r, Approximated, "node.class", "node-class=gpu") {
+		t.Error("node.class: label the nodes node-class=gpu")
+	}
+	if !noteAbout(r, Approximated, "meta.rack", "rack=r1") {
+		t.Error("meta.rack: label the nodes rack=r1")
+	}
+	// What a nodeSelector cannot say stays in the report.
+	for _, w := range []string{"os.version", "distinct_hosts", "node.unique.name"} {
+		if !noteAbout(r, NotTranslated, w) {
+			t.Errorf("%s: no equality on a node label, must be reported", w)
+		}
+	}
+	if !noteAbout(r, NotTranslated, "distinct_hosts", "podAntiAffinity") {
+		t.Error("distinct_hosts has a precise hint: podAntiAffinity on the hostname")
+	}
+}
+
+// Two constraints that want the same label with different values cannot both hold.
+func TestConflictingConstraintsAreReported(t *testing.T) {
+	r := convertJSON(t, `{"ID": "x", "Constraints": [{"LTarget": "${attr.cpu.arch}", "RTarget": "amd64", "Operand": "="}],
+	  "TaskGroups": [{"Name": "g", "Constraints": [{"LTarget": "${attr.cpu.arch}", "RTarget": "arm64", "Operand": "="}],
+	    "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"}}]}]}`)
+	d := find(t, r, "Deployment", "x-g")
+	if !has(d, "spec.template.spec.nodeSelector") {
+		t.Fatal("no nodeSelector")
+	}
+	if arch, _ := get(t, d, "spec.template.spec.nodeSelector").(*yaml.Map).Get("kubernetes.io/arch"); arch != "amd64" {
+		t.Error("the first constraint (the job's) is kept")
+	}
+	if !noteAbout(r, NotTranslated, "conflict", "arm64") {
+		t.Error("the conflicting one is reported")
 	}
 }
