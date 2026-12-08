@@ -37,8 +37,8 @@
   </g>
 
   <!-- the conversion -->
-  <path d="M232 256 H284" stroke="url(#nk-arrow)" stroke-width="18" stroke-linecap="round"/>
-  <path d="M272 232 L298 256 L272 280" stroke="#60a5fa" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M232 256 H280" stroke="url(#nk-arrow)" stroke-width="18" stroke-linecap="round"/>
+  <path d="M264 234 L286 256 L264 278" stroke="#60a5fa" stroke-width="18" stroke-linecap="round" stroke-linejoin="round"/>
 
   <!-- the Kubernetes manifest: indented lines, as YAML is -->
   <rect x="310" y="150" width="140" height="212" rx="26" stroke="url(#nk-k8s)" stroke-width="16"/>

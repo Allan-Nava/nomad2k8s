@@ -8,7 +8,7 @@
   <rect width="1200" height="630" fill="url(#og-bg)"/>
   <image href="logo.svg" x="90" y="155" width="320" height="320"/>
   <text x="470" y="270" fill="#f8fafc" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="76" font-weight="700">nomad2k8s</text>
-  <text x="472" y="338" fill="#cbd5e1" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34">A Nomad job in, Kubernetes manifests out,</text>
-  <text x="472" y="384" fill="#cbd5e1" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="34">and a report of what did not translate.</text>
+  <text x="472" y="338" fill="#cbd5e1" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="30">A Nomad job in, Kubernetes manifests out,</text>
+  <text x="472" y="384" fill="#cbd5e1" font-family="DejaVu Sans, Helvetica, Arial, sans-serif" font-size="30">and a report of what did not translate.</text>
   <text x="472" y="452" fill="#94a3b8" font-family="DejaVu Sans Mono, Menlo, monospace" font-size="26">One Go binary · zero dependencies · MIT</text>
 </svg>
