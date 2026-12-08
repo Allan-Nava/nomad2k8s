@@ -34,11 +34,30 @@ internal/nomad/       the job's JSON model and Parse
 internal/convert/     the mapping and the notes
 internal/yaml/        the ordered YAML writer (write-only)
 testdata/*.json       example jobs; testdata/golden/ their manifests and reports
+Dockerfile            the image from a checkout; Dockerfile.release the image GoReleaser publishes
+.goreleaser.yaml      binaries, image, cask, SBOMs, signatures
 docs/                 the GitHub Pages site: index.html (nava-ui from the CDN at a fixed tag),
                       assets/*.svg drawn by hand; the PNGs are rendered by pages.yml, never committed
 ```
 
 A changed mapping or flag changes `docs/index.html` too (its table and its examples).
+
+## Releases and the image
+
+- A release is a tag `vX.Y.Z`; `release.yml` runs GoReleaser (`.goreleaser.yaml`): archives,
+  checksums signed with cosign (keyless), an SBOM per archive, the image
+  `ghcr.io/allan-nava/nomad2k8s:X.Y.Z` from `Dockerfile.release` (signed), and the Homebrew cask
+  (skipped without the `HOMEBREW_TAP_TOKEN` secret). It then runs the published image on
+  `testdata/*.json` and diffs against the golden files.
+- **Image tags carry no `v`** (`.Version`): every doc that names a tag says `0.1.0`, never
+  `v0.1.0`, for images; release URLs keep the `v`.
+- `Dockerfile` builds the same image from a checkout; CI builds it and diffs its output against
+  the golden files, and runs `goreleaser check`. A change to either Dockerfile keeps them alike.
+- The cask's quarantine hook is in Homebrew's install-steps DSL with `must_succeed: false`
+  (as segcheck SC-108); `brew.yml` installs it on macOS runners after each release.
+- **The documentation is part of the change.** A new flag, install path or image detail goes in
+  the README (Install, Use, In CI, Releasing), in `docs/index.html`, and in `--help`, in the same
+  commit; YAML examples in the README must parse.
 
 ## Commands
 

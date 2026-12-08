@@ -71,6 +71,15 @@ Turn the most frequent "not translated" into manifests, each still marked in the
 - [ ] **NK-13 — CSI volumes to claims**: a csi group volume as a PersistentVolumeClaim and its
   volumeMount; a service with one becomes a StatefulSet. <!-- nk: prio=med size=M labels=convert -->
 
+- [x] **NK-18 — Releases, an image and a cask**: a tag publishes everything at once —
+  binaries for linux, darwin and windows on amd64 and arm64, `checksums.txt` signed with cosign
+  (keyless), an SBOM per archive, a multi-arch distroless image on GHCR (signed), and a Homebrew
+  cask (skipped, not failed, without the tap token). The published image is run on the example
+  jobs and diffed against the golden files; CI builds the source `Dockerfile` and does the same,
+  and runs `goreleaser check`; `brew.yml` installs the cask on macOS runners. Documented: four
+  ways to install, cosign verification, the image's stdin/mount/user use, GitLab CI and GitHub
+  Actions examples, the release steps. <!-- nk: prio=high size=M labels=ci,docs ver=main -->
+
 ## v0.3.0 — For a real migration <!-- ms: phase=later -->
 
 - [ ] **NK-14 — Canary as an Argo Rollout**: by flag, a Rollout with a canary strategy instead of

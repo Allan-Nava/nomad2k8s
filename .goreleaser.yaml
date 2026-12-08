@@ -1,0 +1,119 @@
+# The release, built by .github/workflows/release.yml on a tag v*: binaries for three operating
+# systems and two architectures, a multi-arch image on GHCR, a Homebrew cask, an SBOM per
+# archive, and cosign signatures (keyless, through GitHub's OIDC) on the checksums and images.
+version: 2
+project_name: nomad2k8s
+
+before:
+  hooks:
+    - go mod tidy
+
+builds:
+  - id: nomad2k8s
+    main: ./cmd/nomad2k8s
+    binary: nomad2k8s
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w -X main.version={{ .Version }}
+    goos: [linux, darwin, windows]
+    goarch: [amd64, arm64]
+
+archives:
+  - id: default
+    formats: [tar.gz]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    files:
+      - README.md
+      - LICENSE*
+      - CHANGELOG.md
+
+checksum:
+  name_template: "checksums.txt"
+
+# One multi-arch image. The tag is the version without its v (0.1.0, not v0.1.0): that is what
+# GoReleaser's .Version is, and the docs say so wherever they name a tag.
+dockers_v2:
+  - id: nomad2k8s
+    images:
+      - "ghcr.io/allan-nava/nomad2k8s"
+    tags:
+      - "{{ .Version }}"
+      - '{{ if not .Prerelease }}latest{{ end }}'
+    platforms:
+      - linux/amd64
+      - linux/arm64
+    dockerfile: Dockerfile.release
+    labels:
+      org.opencontainers.image.title: nomad2k8s
+      org.opencontainers.image.description: Turn a Nomad job into Kubernetes manifests, and say what did not translate
+      org.opencontainers.image.version: "{{ .Version }}"
+      org.opencontainers.image.revision: "{{ .FullCommit }}"
+      org.opencontainers.image.created: "{{ .Date }}"
+      org.opencontainers.image.source: https://github.com/Allan-Nava/nomad2k8s
+      org.opencontainers.image.url: https://allan-nava.github.io/nomad2k8s/
+      org.opencontainers.image.licenses: MIT
+
+sboms:
+  - id: archive
+    artifacts: archive
+
+signs:
+  - id: checksum
+    cmd: cosign
+    certificate: "${artifact}.pem"
+    args:
+      - sign-blob
+      - "--output-certificate=${certificate}"
+      - "--output-signature=${signature}"
+      - "${artifact}"
+      - "--yes"
+    artifacts: checksum
+    output: true
+
+docker_signs:
+  - id: images
+    cmd: cosign
+    args: ["sign", "--yes", "${artifact}"]
+    artifacts: manifests
+    output: true
+
+# The cask goes to Allan-Nava/homebrew-tap, which the workflow's GITHUB_TOKEN cannot write to:
+# it needs the HOMEBREW_TAP_TOKEN secret. Without it the cask is skipped, not failed, so a
+# release still publishes its binaries and image.
+homebrew_casks:
+  - name: nomad2k8s
+    binaries: [nomad2k8s]
+    repository:
+      owner: Allan-Nava
+      name: homebrew-tap
+      token: '{{ index .Env "HOMEBREW_TAP_TOKEN" }}'
+    skip_upload: '{{ if index .Env "HOMEBREW_TAP_TOKEN" }}false{{ else }}true{{ end }}'
+    homepage: "https://allan-nava.github.io/nomad2k8s/"
+    description: "Turn a Nomad job into Kubernetes manifests, and say what did not translate"
+    license: "MIT"
+    # The binary is not notarised: Gatekeeper kills a quarantined one on its first run, with no
+    # output. The hook strips the attribute, in Homebrew's install-steps DSL; must_succeed false
+    # so a strip that fails leaves an install rather than none (same as segcheck, SC-108).
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/nomad2k8s"], must_succeed: false
+          end
+
+changelog:
+  # CHANGELOG.md is written by hand and is the source of truth.
+  disable: true
+
+release:
+  draft: false
+  prerelease: auto
+  footer: |
+    ---
+    Full notes: [CHANGELOG.md](https://github.com/Allan-Nava/nomad2k8s/blob/main/CHANGELOG.md) · Docs: https://allan-nava.github.io/nomad2k8s/

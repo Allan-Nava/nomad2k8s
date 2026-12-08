@@ -4,14 +4,14 @@
 
 > This page is **generated** from [BACKLOG.md](BACKLOG.md), the single source of truth for planned work. Regenerate it with `npx backlogsync roadmap` after editing the backlog — CI fails when the two disagree.
 
-**17 items · 10 shipped · 7 open · 3 milestones.**
+**18 items · 11 shipped · 7 open · 3 milestones.**
 
 ## At a glance
 
 | Milestone | Phase | Progress | Open | Shipped |
 |---|---|---|---|---|
 | **v0.1.0 — A job in, manifests and a report out** | now | `##########` 100% | 0 | 8 |
-| **v0.2.0 — Write the common fixes, not only report them** | next | `####......` 40% | 3 | 2 |
+| **v0.2.0 — Write the common fixes, not only report them** | next | `#####.....` 50% | 3 | 3 |
 | **v0.3.0 — For a real migration** | later | `..........` 0% | 4 | 0 |
 
 ## v0.1.0 — A job in, manifests and a report out
@@ -32,6 +32,7 @@
 - [ ] **NK-11** — Spread and datacenters · low · S · convert
 - [ ] **NK-12** — Scaling to an HPA · low · S · convert
 - [ ] **NK-13** — CSI volumes to claims · med · M · convert
+- [x] **NK-18** — Releases, an image and a cask · high · M · ci, docs · `main`
 
 ## v0.3.0 — For a real migration
 

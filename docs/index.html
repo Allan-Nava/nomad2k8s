@@ -44,7 +44,8 @@
     </a>
     <ul class="nv-nav__links">
       <li><a class="nv-nav__link" href="#mapping">What becomes what</a></li>
-      <li><a class="nv-nav__link" href="#start">Get started</a></li>
+      <li><a class="nv-nav__link" href="#start">Install</a></li>
+      <li><a class="nv-nav__link" href="#ci">In CI</a></li>
       <li><a class="nv-nav__link" href="https://github.com/Allan-Nava/nomad2k8s">GitHub</a></li>
     </ul>
     <button class="nv-nav__icon" type="button" data-nv-theme-toggle>
@@ -62,7 +63,7 @@
       <h1 class="nv-lede__title">From Nomad to Kubernetes, <span class="nv-em">without losing anything quietly</span>.</h1>
       <p class="nv-lede__sub">nomad2k8s turns a Nomad job into Kubernetes manifests. The mechanical part — a group is a pod, a task is a container, a Consul service is a Service — it writes for you. The rest — a canary, a Vault template, a placement constraint — has no equivalent that can be written blind, so it goes in a report, each field with what to do instead.</p>
       <div class="actions">
-        <a class="nv-button nv-button--primary" href="#start">Get started</a>
+        <a class="nv-button nv-button--primary" href="#start">Install</a>
         <a class="nv-button" href="#mapping">What becomes what</a>
         <a class="nv-button" href="https://github.com/Allan-Nava/nomad2k8s">Source on GitHub</a>
       </div>
@@ -142,8 +143,46 @@
   </section>
 
   <section aria-labelledby="start">
-    <h2 id="start">Get started</h2>
-<pre tabindex="0"><code>go install github.com/Allan-Nava/nomad2k8s/cmd/nomad2k8s@latest</code></pre>
+    <h2 id="start">Install</h2>
+    <p>Four ways, the same binary; each <a href="https://github.com/Allan-Nava/nomad2k8s/releases">release</a> publishes all of them from one tag.</p>
+
+    <h3>Homebrew (macOS, Linux)</h3>
+<pre tabindex="0"><code>brew install --cask allan-nava/tap/nomad2k8s
+nomad2k8s --version</code></pre>
+    <p>The binary is not notarised by Apple: the cask removes the quarantine attribute when it installs, so it runs at once. If Homebrew complains about the cask, run <code>brew update</code> first.</p>
+
+    <h3>A binary from the release</h3>
+    <p>For <code>linux</code>, <code>darwin</code> or <code>windows</code>, <code>amd64</code> or <code>arm64</code>, with its checksum:</p>
+<pre tabindex="0"><code>VERSION=0.1.0   # the release, without the v
+curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/nomad2k8s_${VERSION}_linux_amd64.tar.gz"
+curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/checksums.txt"
+sha256sum --ignore-missing -c checksums.txt
+tar xzf "nomad2k8s_${VERSION}_linux_amd64.tar.gz" nomad2k8s &amp;&amp; sudo mv nomad2k8s /usr/local/bin/</code></pre>
+    <p>Every release carries an SBOM per archive and a <a href="https://docs.sigstore.dev/">cosign</a> signature of <code>checksums.txt</code>, keyless through GitHub's OIDC:</p>
+<pre tabindex="0"><code>cosign verify-blob checksums.txt \
+  --certificate checksums.txt.pem --signature checksums.txt.sig \
+  --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com</code></pre>
+
+    <h3>Docker</h3>
+    <p>A multi-arch image (<code>linux/amd64</code>, <code>linux/arm64</code>) on GHCR: the static binary on <code>distroless/static:nonroot</code>, no shell, not root. Image tags carry no <code>v</code> (<code>0.1.0</code>, not <code>v0.1.0</code>); pin one in anything automated.</p>
+<pre tabindex="0"><code># the job on stdin, manifests on stdout, report on stderr: no volume needed
+docker run --rm -i ghcr.io/allan-nava/nomad2k8s:latest - &lt; job.json &gt; k8s.yaml
+
+# straight from the HCL, with the Nomad CLI on your machine
+nomad job run -output job.nomad.hcl | docker run --rm -i ghcr.io/allan-nava/nomad2k8s:latest - &gt; k8s.yaml
+
+# files through a mount; the image runs as UID 65532, so pass your own user for -o
+docker run --rm -v "$PWD:/work" -w /work --user "$(id -u):$(id -g)" \
+  ghcr.io/allan-nava/nomad2k8s:latest -o k8s/ job.json</code></pre>
+
+    <h3>With Go, or from source</h3>
+<pre tabindex="0"><code>go install github.com/Allan-Nava/nomad2k8s/cmd/nomad2k8s@latest   # Go 1.25+, version "dev"
+docker build -t nomad2k8s .                                        # the image, from a checkout</code></pre>
+  </section>
+
+  <section aria-labelledby="use">
+    <h2 id="use">Use</h2>
     <p>The input is the job as JSON, the form the Nomad API uses. Nomad turns HCL into it, and it is the only parser that knows every version of its own syntax:</p>
 <pre tabindex="0"><code>nomad job run -output job.nomad.hcl &gt; job.json   # from the HCL file, without submitting it
 nomad job inspect web &gt; job.json                 # from a running cluster
@@ -155,6 +194,35 @@ nomad2k8s --strict job.json                # exit 3 if anything was not translat
 
 nomad2k8s --ingress-class traefik job.json                    # Traefik routers as Ingresses
 nomad2k8s --route httproute --gateway infra/public job.json   # …or as Gateway API HTTPRoutes</code></pre>
+    <p>Exit status: 0 converted, 1 the job could not be read or written, 2 usage error, 3 with <code>--strict</code> when the report has untranslated fields.</p>
+  </section>
+
+  <section aria-labelledby="ci">
+    <h2 id="ci">In CI</h2>
+    <p>Convert the jobs of a repository on every change, keep the manifests and the report as artifacts, and with <code>--strict</code> fail when a job uses something that does not translate.</p>
+    <h3>GitLab CI</h3>
+    <p>GitLab runs <code>script</code> in a shell and the image has none (it is distroless), so the job takes the binary from the release on a small image:</p>
+<pre tabindex="0"><code>nomad2k8s:
+  image: alpine:3.22
+  variables:
+    NOMAD2K8S_VERSION: "0.1.0"
+  before_script:
+    - wget -qO- "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${NOMAD2K8S_VERSION}/nomad2k8s_${NOMAD2K8S_VERSION}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin nomad2k8s
+  script:
+    - mkdir -p k8s
+    - for job in nomad/*.json; do nomad2k8s -o "k8s/$(basename "$job" .json)" --report markdown "$job" 2&gt;&gt; report.md; done
+  artifacts:
+    paths: [k8s/, report.md]
+    expose_as: nomad2k8s report</code></pre>
+    <h3>GitHub Actions</h3>
+<pre tabindex="0"><code>- name: Convert the Nomad jobs
+  run: |
+    mkdir -p k8s
+    for job in nomad/*.json; do
+      docker run --rm -i ghcr.io/allan-nava/nomad2k8s:0.1.0 --report markdown - \
+        &lt; "$job" &gt; "k8s/$(basename "$job" .json).yaml" 2&gt;&gt; "$GITHUB_STEP_SUMMARY"
+    done</code></pre>
+    <p>The markdown report lands in the job summary.</p>
   </section>
 
   <section aria-labelledby="not">

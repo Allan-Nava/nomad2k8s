@@ -39,6 +39,32 @@ jobs:
           docker run --rm -v "$PWD:/w" -w /w ghcr.io/yannh/kubeconform:v0.8.0 \
             -strict -summary -kubernetes-version 1.33.0 testdata/golden/*.yaml
 
+  # The release config is valid before a tag finds out it is not.
+  goreleaser:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: check
+
+  # The Dockerfile builds from a checkout, and the image converts the example jobs exactly as
+  # the golden files say: the same check release.yml runs on the published image.
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker build -t nomad2k8s:ci .
+      - name: The image converts the example jobs like the tests do
+        run: |
+          for job in testdata/*.json; do
+            base=$(basename "$job" .json)
+            docker run --rm -i nomad2k8s:ci --report markdown - < "$job" > "/tmp/$base.yaml" 2> "/tmp/$base.report.md"
+            diff -u "testdata/golden/$base.yaml" "/tmp/$base.yaml"
+            diff -u "testdata/golden/$base.report.md" "/tmp/$base.report.md"
+          done
+
   backlog:
     runs-on: ubuntu-latest
     steps:

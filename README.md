@@ -33,9 +33,81 @@ reports for a [web service](testdata/golden/web.report.md), a
 
 ## Install
 
+Four ways, the same binary. Each [release](https://github.com/Allan-Nava/nomad2k8s/releases)
+publishes all of them from one tag.
+
+### Homebrew (macOS, Linux)
+
 ```bash
-go install github.com/Allan-Nava/nomad2k8s/cmd/nomad2k8s@latest
+brew install --cask allan-nava/tap/nomad2k8s
+nomad2k8s --version
 ```
+
+The binary is not notarised by Apple; the cask removes the quarantine attribute when it
+installs, so it runs at once. Homebrew's `install-steps` need a recent Homebrew: run
+`brew update` first if the install complains about the cask.
+
+### A binary from the release
+
+Download the archive for your system from the
+[releases page](https://github.com/Allan-Nava/nomad2k8s/releases) — `linux`, `darwin` or
+`windows`, `amd64` or `arm64` — and put `nomad2k8s` on your `PATH`:
+
+```bash
+VERSION=0.1.0   # the release you want, without the v
+curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/nomad2k8s_${VERSION}_linux_amd64.tar.gz"
+curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/checksums.txt"
+sha256sum --ignore-missing -c checksums.txt
+tar xzf "nomad2k8s_${VERSION}_linux_amd64.tar.gz" nomad2k8s && sudo mv nomad2k8s /usr/local/bin/
+```
+
+Every release also carries an SBOM per archive and a [cosign](https://docs.sigstore.dev/)
+signature of `checksums.txt`, made without a key through GitHub's OIDC. To check that the
+checksums are the ones this repository's release workflow produced:
+
+```bash
+cosign verify-blob checksums.txt \
+  --certificate checksums.txt.pem --signature checksums.txt.sig \
+  --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+### Docker
+
+A multi-arch image (`linux/amd64`, `linux/arm64`) on GHCR: the static binary on
+`distroless/static:nonroot`, so no shell and not root. Image tags carry no `v`: `0.1.0`, not
+`v0.1.0`; `latest` is the newest release. Pin a version in anything automated.
+
+```bash
+# The job on stdin, the manifests on stdout, the report on stderr: no volume needed.
+docker run --rm -i ghcr.io/allan-nava/nomad2k8s:latest - < job.json > k8s.yaml
+
+# Straight from the HCL, with the Nomad CLI on your machine.
+nomad job run -output job.nomad.hcl | docker run --rm -i ghcr.io/allan-nava/nomad2k8s:latest - > k8s.yaml
+
+# Files in and out through a mount. The image runs as UID 65532: pass your own user, or the
+# files it writes under -o are not yours.
+docker run --rm -v "$PWD:/work" -w /work --user "$(id -u):$(id -g)" \
+  ghcr.io/allan-nava/nomad2k8s:latest -o k8s/ job.json
+```
+
+The image is signed with cosign too:
+
+```bash
+cosign verify ghcr.io/allan-nava/nomad2k8s:0.1.0 \
+  --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+### With Go, or from source
+
+```bash
+go install github.com/Allan-Nava/nomad2k8s/cmd/nomad2k8s@latest   # Go 1.25 or later
+docker build -t nomad2k8s .                                        # the image, from a checkout
+```
+
+`go install` stamps no version: `nomad2k8s --version` says `dev`. The released binaries and
+images say their version.
 
 ## Use
 
@@ -57,6 +129,44 @@ nomad2k8s --route httproute --gateway infra/public job.json     # …or as Gatew
 
 Exit status: 0 converted, 1 the job could not be read or written, 2 usage error, 3 with
 `--strict` when the report has untranslated fields.
+
+## In CI
+
+Convert the jobs of a repository on every change, keep the manifests and the report as
+artifacts, and, with `--strict`, fail when a job uses something that does not translate.
+
+**GitLab CI** runs `script` in a shell, and the image has none (it is distroless), so the job
+takes the binary from the release on a small image:
+
+```yaml
+nomad2k8s:
+  image: alpine:3.22
+  variables:
+    NOMAD2K8S_VERSION: "0.1.0"
+  before_script:
+    - wget -qO- "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${NOMAD2K8S_VERSION}/nomad2k8s_${NOMAD2K8S_VERSION}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin nomad2k8s
+  script:
+    - mkdir -p k8s
+    - for job in nomad/*.json; do nomad2k8s -o "k8s/$(basename "$job" .json)" --report markdown "$job" 2>> report.md; done
+  artifacts:
+    paths: [k8s/, report.md]
+    expose_as: nomad2k8s report
+```
+
+**GitHub Actions**
+
+```yaml
+- name: Convert the Nomad jobs
+  run: |
+    mkdir -p k8s
+    for job in nomad/*.json; do
+      docker run --rm -i ghcr.io/allan-nava/nomad2k8s:0.1.0 --report markdown - \
+        < "$job" > "k8s/$(basename "$job" .json).yaml" 2>> "$GITHUB_STEP_SUMMARY"
+    done
+```
+
+The markdown report lands in the job summary. Add `--strict` to fail the job (exit 3) when
+anything was not translated.
 
 ## What becomes what
 
@@ -103,6 +213,24 @@ go test ./cmd/nomad2k8s -update            # rewrite the golden files after a de
 
 A change to the output is a change to what someone applies to a cluster: the golden diff is the
 review, in the same commit.
+
+CI also runs `goreleaser check`, builds the `Dockerfile` and checks that the image converts the
+example jobs exactly as the golden files say, and validates the golden manifests with
+kubeconform.
+
+### Releasing
+
+1. Move the `## [Unreleased]` entries of `CHANGELOG.md` under `## [X.Y.Z] - YYYY-MM-DD`, and mark
+   the finished backlog items `ver=X.Y.Z`; commit.
+2. Tag and push: `git tag -a vX.Y.Z -m "nomad2k8s X.Y.Z" && git push origin vX.Y.Z`.
+3. `release.yml` runs the tests, then GoReleaser: the archives, `checksums.txt` and its cosign
+   signature, an SBOM per archive, the image `ghcr.io/allan-nava/nomad2k8s:X.Y.Z` (and
+   `latest`), signed, and the Homebrew cask. Then it pulls the published image and checks it
+   converts the example jobs exactly as the golden files say.
+4. `brew.yml` installs the cask on arm64 and Intel macOS and checks it runs.
+
+The cask needs the `HOMEBREW_TAP_TOKEN` secret (a token that can write to
+`Allan-Nava/homebrew-tap`); without it the release skips the cask and publishes the rest.
 
 ## License
 

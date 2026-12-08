@@ -8,6 +8,13 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Releases: binaries, a Docker image and a Homebrew cask** (NK-18). From one tag: archives
+  for linux, macOS and Windows on amd64 and arm64, signed checksums (cosign, keyless) and an
+  SBOM per archive; `ghcr.io/allan-nava/nomad2k8s`, a multi-arch distroless image, signed; and
+  `brew install --cask allan-nava/tap/nomad2k8s`. The README and the site document every way to
+  install, how to verify the signatures, how to run the image (stdin, mounts, user), and how to
+  use it in GitLab CI and GitHub Actions.
+
 - **Traefik routers become an Ingress, or an HTTPRoute** (NK-10). A service's
   `traefik.http.routers.<r>.rule` of `Host`, `PathPrefix` and `Path` joined by `&&` is an Ingress
   rule on the Service's port, with `tls=true` as `spec.tls`; `--ingress-class` sets the class, and

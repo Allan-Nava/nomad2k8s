@@ -1,0 +1,71 @@
+# The release, on a tag v*: the tests again, then GoReleaser (binaries, image, cask, SBOMs,
+# signatures), then the published image is run on the example jobs and its output compared with
+# the golden files, so a broken image cannot be the release.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write   # the GitHub release
+  packages: write   # the image on ghcr.io
+  id-token: write   # cosign keyless signing
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - run: go test -race ./...
+
+  goreleaser:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: docker/setup-qemu-action@v4
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: anchore/sbom-action/download-syft@v0
+      - uses: sigstore/cosign-installer@v4
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --clean
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # Optional: without it the Homebrew cask is skipped (see .goreleaser.yaml).
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+
+  verify-image:
+    needs: goreleaser
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: The published image converts the example jobs like the tests do
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          image="ghcr.io/allan-nava/nomad2k8s:${TAG#v}"   # image tags carry no v
+          docker pull "$image"
+          docker run --rm "$image" --version | grep -q "${TAG#v}"
+          for job in testdata/*.json; do
+            base=$(basename "$job" .json)
+            docker run --rm -i "$image" --report markdown - < "$job" > "/tmp/$base.yaml" 2> "/tmp/$base.report.md"
+            diff -u "testdata/golden/$base.yaml" "/tmp/$base.yaml"
+            diff -u "testdata/golden/$base.report.md" "/tmp/$base.report.md"
+          done
+          echo "$image converts every example job exactly as the golden files say"

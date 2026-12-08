@@ -1,0 +1,63 @@
+# brew install --cask, on macOS runners, after each release and weekly: the only authority on
+# whether the cask works is Homebrew. It asserts what the cask's hook is for: the binary runs (a
+# quarantined, un-notarised binary dies with exit 137 and no output) and carries no
+# com.apple.quarantine. Until a release has published the cask (it needs the HOMEBREW_TAP_TOKEN
+# secret), there is nothing to install and the job says so.
+#
+# Lessons from segcheck's brew.yml: HOMEBREW_NO_REQUIRE_TAP_TRUST for a headless third-party
+# tap; brew update first, as a user's install would (an old preinstalled Homebrew cannot read
+# what GoReleaser writes); macos-15 is arm64, macos-15-intel Intel.
+name: Brew
+
+on:
+  workflow_run:
+    workflows: ["Release"]
+    types: [completed]
+  schedule:
+    - cron: "0 6 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HOMEBREW_NO_AUTO_UPDATE: "1"
+  HOMEBREW_NO_INSTALL_CLEANUP: "1"
+  HOMEBREW_NO_ANALYTICS: "1"
+  HOMEBREW_NO_REQUIRE_TAP_TRUST: "1"
+
+jobs:
+  install:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - name: brew update, as a user's install would
+        run: brew update && brew --version
+      - name: Is there a cask to install?
+        id: cask
+        run: |
+          brew tap Allan-Nava/tap
+          if [ -f "$(brew --repository Allan-Nava/tap)/Casks/nomad2k8s.rb" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::No nomad2k8s cask in Allan-Nava/homebrew-tap yet: a release publishes it once the HOMEBREW_TAP_TOKEN secret is set."
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: brew install --cask
+        if: steps.cask.outputs.present == 'true'
+        run: brew install --cask Allan-Nava/tap/nomad2k8s
+      - name: It runs and is not quarantined
+        if: steps.cask.outputs.present == 'true'
+        run: |
+          set -eu
+          real="$(readlink -f "$(command -v nomad2k8s)")"
+          nomad2k8s --version
+          if /usr/bin/xattr -l "$real" 2>/dev/null | grep -qi com.apple.quarantine; then
+            echo "::error::$real still has com.apple.quarantine: the install hook did not run"; exit 1
+          fi
+          echo "no quarantine attribute on $real"
