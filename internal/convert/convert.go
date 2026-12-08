@@ -21,6 +21,9 @@
 //	update                   rolling update: max_parallel → maxSurge, min_healthy_time →
 //	                         minReadySeconds, healthy_deadline → progressDeadlineSeconds
 //	template, static         ConfigMap mounted where Nomad renders it (/local, /secrets)
+//	update with canary       by --canary rollout, an Argo Rollout: canary/count as setWeight, a
+//	                         pause (or min_healthy_time with auto_promote), auto_revert as
+//	                         progressDeadlineAbort (NK-14)
 //	csi volume, per alloc    StatefulSet with a volumeClaimTemplate per volume (NK-13)
 //	or single-node access
 //	csi volume, multi-node   a PersistentVolumeClaim, mounted by the Deployment
@@ -78,6 +81,8 @@ type Options struct {
 	Route string
 	// Gateway is the parent of the HTTPRoutes, "namespace/name" or "name".
 	Gateway string
+	// Canary is what a canary update becomes: "" reports it, "rollout" writes an Argo Rollout.
+	Canary string
 	// VolumeSizes is the storage request of a CSI volume's claim, by the job's volume name: the
 	// job does not hold it (the Nomad volume's own spec does).
 	VolumeSizes map[string]string
@@ -335,6 +340,8 @@ func (c *converter) group(g *nomad.TaskGroup) {
 	switch {
 	case c.job.Type == "service" && stateful:
 		c.statefulSet(g, where, name, count, update, tmpl)
+	case c.job.Type == "service" && c.opts.Canary == "rollout" && update != nil && update.Canary > 0:
+		c.rollout(g, where, name, count, update, tmpl)
 	case c.job.Type == "service":
 		spec := yaml.M("replicas", count, "selector", yaml.M("matchLabels", c.selector(g)))
 		c.deploymentStrategy(where, spec, update)
@@ -404,11 +411,11 @@ func (c *converter) deploymentStrategy(where string, spec *yaml.Map, u *nomad.Up
 	}
 	if u.Canary > 0 {
 		c.note(NotTranslated, where, fmt.Sprintf("canary = %d", u.Canary),
-			"a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step and can promote or abort on metrics")
+			"a Deployment has no canary: nomad2k8s --canary rollout writes a Rollout for Argo Rollouts instead; Flagger is the other way")
 	}
 	if u.AutoRevert {
 		c.note(NotTranslated, where, "auto_revert",
-			"a Deployment stops at progressDeadlineSeconds but does not roll back by itself: Argo Rollouts aborts automatically, or roll back with kubectl rollout undo")
+			"a Deployment stops at progressDeadlineSeconds but does not roll back by itself: with --canary rollout, the Rollout aborts at the deadline; otherwise kubectl rollout undo")
 	}
 }
 

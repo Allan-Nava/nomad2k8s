@@ -100,8 +100,13 @@ Turn the most frequent "not translated" into manifests, each still marked in the
 
 ## v0.3.0 — For a real migration <!-- ms: phase=next -->
 
-- [ ] **NK-14 — Canary as an Argo Rollout**: by flag, a Rollout with a canary strategy instead of
-  a Deployment when the job has `canary`. <!-- nk: prio=med size=M labels=convert -->
+- [x] **NK-14 — Canary as an Argo Rollout**: by flag, a Rollout with a canary strategy instead of
+  a Deployment when the job has `canary`. Done: `--canary rollout`; the steps are setWeight
+  canary/count (the share of pods, which is how Nomad's canaries take traffic too) and a pause,
+  indefinite for a manual promotion or `min_healthy_time` with `auto_promote`; max_parallel as
+  maxSurge, `auto_revert` as progressDeadlineAbort; the HPA targets the Rollout. Reported as
+  approximated: Argo Rollouts must be installed. Without the flag the report names it. Tested,
+  not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
 - [ ] **NK-15 — Vault templates as ExternalSecrets**: a `{{ with secret "path" }}` template as an
   ExternalSecret for the External Secrets Operator, mounted at the same path. <!-- nk: prio=med size=M labels=convert -->
 - [ ] **NK-16 — Many jobs at once**: a directory of jobs, or all jobs from a Nomad address

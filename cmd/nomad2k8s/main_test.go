@@ -127,3 +127,17 @@ func TestVolumeSizeFlag(t *testing.T) {
 		}
 	}
 }
+
+// NK-14: --canary rollout writes a Rollout; anything else is a usage error.
+func TestCanaryFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"--canary", "rollout", "../../testdata/web.json"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "kind: Rollout") || strings.Contains(out.String(), "kind: Deployment") {
+		t.Error("the web job (canary = 1) is a Rollout")
+	}
+	if code := run([]string{"--canary", "flagger", "../../testdata/web.json"}, &out, &errb); code != 2 {
+		t.Errorf("--canary flagger: exit %d, want 2", code)
+	}
+}

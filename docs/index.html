@@ -78,8 +78,8 @@
 5 objects written; 8 fields not translated, 7 approximated
 
 <span class="bad">[not translated]</span> group "api": canary = 1
-  → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step
-    and can promote or abort on metrics
+  → a Deployment has no canary: nomad2k8s --canary rollout writes a Rollout for Argo
+    Rollouts instead; Flagger is the other way
 
 <span class="bad">[not translated]</span> group "api", task "api": template "secrets/db.env" is rendered by consul-template
   → a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the
@@ -129,7 +129,8 @@
           <tr><td>service <code>check</code></td><td><code>readinessProbe</code></td><td>with <code>check_restart</code>, also a <code>livenessProbe</code></td></tr>
           <tr><td><code>resources { memory, memory_max }</code></td><td>memory request and limit</td><td></td></tr>
           <tr><td><code>resources { cpu }</code> (MHz)</td><td>CPU request in millicores</td><td>1000 MHz = 1 core assumed; no CPU limit: reported</td></tr>
-          <tr><td><code>update</code></td><td>rolling update, <code>minReadySeconds</code>, <code>progressDeadlineSeconds</code></td><td><code>canary</code>, <code>auto_revert</code>: reported</td></tr>
+          <tr><td><code>update</code></td><td>rolling update, <code>minReadySeconds</code>, <code>progressDeadlineSeconds</code></td><td><code>canary</code>, <code>auto_revert</code>: reported, unless <code>--canary rollout</code></td></tr>
+          <tr><td><code>canary</code> with <code>--canary rollout</code></td><td>an Argo Rollout: <code>setWeight</code> canary/count, then a pause</td><td><code>auto_revert</code> → <code>progressDeadlineAbort</code>; needs Argo Rollouts</td></tr>
           <tr><td>static <code>template</code></td><td>a ConfigMap at the same path</td><td>no restart on change: reported</td></tr>
           <tr><td>Vault or Consul <code>template</code>, <code>vault</code></td><td>—</td><td>reported, with External Secrets</td></tr>
           <tr><td><code>constraint</code> on <code>${attr.kernel.name}</code>, <code>${attr.cpu.arch}</code></td><td><code>nodeSelector</code> on <code>kubernetes.io/os</code>, <code>kubernetes.io/arch</code></td><td>exact</td></tr>
@@ -143,7 +144,7 @@
         </tbody>
       </table>
     </div>
-    <p>Several of the "reported" rows are planned as manifests in the next versions: an Argo Rollout for a canary, ExternalSecrets for Vault templates. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
+    <p>Several of the "reported" rows are planned as manifests in the next versions: ExternalSecrets for Vault templates, many jobs at once. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
   </section>
 
   <section aria-labelledby="start">
@@ -197,6 +198,7 @@ nomad2k8s --report markdown job.json 2&gt; report.md
 nomad2k8s --strict job.json                # exit 3 if anything was not translated
 
 nomad2k8s --volume-size data=20Gi job.json                    # the size of a CSI volume's claim
+nomad2k8s --canary rollout job.json                           # a canary job as an Argo Rollout
 nomad2k8s --ingress-class traefik job.json                    # Traefik routers as Ingresses
 nomad2k8s --route httproute --gateway infra/public job.json   # …or as Gateway API HTTPRoutes</code></pre>
     <p>Exit status: 0 converted, 1 the job could not be read or written, 2 usage error, 3 with <code>--strict</code> when the report has untranslated fields.</p>

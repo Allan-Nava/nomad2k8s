@@ -734,3 +734,72 @@ func TestStatefulSetScalingAndHostVolumes(t *testing.T) {
 		t.Error("its mount too")
 	}
 }
+
+// NK-14: with Canary "rollout", a canary deployment is an Argo Rollout.
+func TestCanaryAsArgoRollout(t *testing.T) {
+	js := `{"ID": "api", "Update": {"MaxParallel": 2, "Canary": 1, "MinHealthyTime": 30000000000, "HealthyDeadline": 600000000000, "AutoRevert": true},
+	  "TaskGroups": [{"Name": "web", "Count": 4,
+	    "Scaling": {"Min": 4, "Max": 8, "Policy": {"check": {"c": {"source": "nomad-apm", "query": "avg_cpu", "strategy": {"target-value": {"target": 70}}}}}},
+	    "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:2"}}]}]}`
+	r := convertWith(t, js, Options{Canary: "rollout"})
+	for _, o := range r.Objects {
+		if k, _ := o.Get("kind"); k == "Deployment" {
+			t.Fatal("a Rollout replaces the Deployment")
+		}
+	}
+	ro := find(t, r, "Rollout", "api-web")
+	if get(t, ro, "apiVersion") != "argoproj.io/v1alpha1" || get(t, ro, "spec.replicas") != 4 {
+		t.Error("argoproj.io/v1alpha1 Rollout, replicas as the count")
+	}
+	c := "spec.strategy.canary."
+	// 1 canary of 4: a quarter of the pods first, then a pause for the promotion.
+	if get(t, ro, c+"steps.0.setWeight") != 25 {
+		t.Errorf("setWeight %v, want 25", get(t, ro, c+"steps.0.setWeight"))
+	}
+	if p := get(t, ro, c+"steps.1.pause").(*yaml.Map); p.Len() != 0 {
+		t.Error("without auto_promote, an indefinite pause: promotion is a person's call, as in Nomad")
+	}
+	if get(t, ro, c+"maxSurge") != 2 || get(t, ro, c+"maxUnavailable") != 0 {
+		t.Error("max_parallel as maxSurge, no pod down")
+	}
+	if get(t, ro, "spec.minReadySeconds") != 30 || get(t, ro, "spec.progressDeadlineSeconds") != 600 {
+		t.Error("min_healthy_time and healthy_deadline")
+	}
+	if get(t, ro, "spec.progressDeadlineAbort") != true {
+		t.Error("auto_revert: abort when the deadline passes")
+	}
+	if noteAbout(r, NotTranslated, "canary") || noteAbout(r, NotTranslated, "auto_revert") {
+		t.Error("with a Rollout, canary and auto_revert are translated")
+	}
+	if !noteAbout(r, Approximated, "Argo Rollouts", "controller") {
+		t.Error("the Rollout needs Argo Rollouts installed: said")
+	}
+	if get(t, find(t, r, "HorizontalPodAutoscaler", "api-web"), "spec.scaleTargetRef.kind") != "Rollout" {
+		t.Error("the HPA scales the Rollout")
+	}
+	if get(t, find(t, r, "HorizontalPodAutoscaler", "api-web"), "spec.scaleTargetRef.apiVersion") != "argoproj.io/v1alpha1" {
+		t.Error("and names its API group")
+	}
+}
+
+func TestAutoPromoteSkipsThePause(t *testing.T) {
+	r := convertWith(t, `{"ID": "api", "Update": {"Canary": 2, "AutoPromote": true, "MinHealthyTime": 20000000000},
+	  "TaskGroups": [{"Name": "web", "Count": 3, "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:2"}}]}]}`,
+		Options{Canary: "rollout"})
+	ro := find(t, r, "Rollout", "api-web")
+	if get(t, ro, "spec.strategy.canary.steps.0.setWeight") != 67 {
+		t.Error("2 of 3, rounded")
+	}
+	if get(t, ro, "spec.strategy.canary.steps.1.pause.duration") != "20s" {
+		t.Error("auto_promote: a pause as long as min_healthy_time, then on")
+	}
+}
+
+func TestWithoutTheFlagACanaryStaysReported(t *testing.T) {
+	r := convertJSON(t, `{"ID": "api", "Update": {"Canary": 1},
+	  "TaskGroups": [{"Name": "web", "Count": 2, "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "a:1"}}]}]}`)
+	find(t, r, "Deployment", "api-web")
+	if !noteAbout(r, NotTranslated, "canary", "--canary rollout") {
+		t.Error("the report names the flag that writes a Rollout")
+	}
+}

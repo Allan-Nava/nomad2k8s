@@ -19,7 +19,7 @@ $ nomad2k8s web.json > web.yaml
 5 objects written; 8 fields not translated, 7 approximated
 
 [not translated] group "api": canary = 1
-  → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step and can promote or abort on metrics
+  → a Deployment has no canary: nomad2k8s --canary rollout writes a Rollout for Argo Rollouts instead; Flagger is the other way
 
 [not translated] group "api", task "api": template "secrets/db.env" is rendered by consul-template
   → a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the Secret, mounted at the same path
@@ -126,6 +126,7 @@ nomad2k8s --report markdown job.json 2> report.md
 nomad2k8s --strict job.json               # exit 3 if anything was not translated
 
 nomad2k8s --volume-size data=20Gi --volume-size backups=200Gi job.json   # the size of CSI claims
+nomad2k8s --canary rollout job.json                             # a canary job as an Argo Rollout
 nomad2k8s --ingress-class traefik job.json                      # Traefik routers as Ingresses of that class
 nomad2k8s --route httproute --gateway infra/public job.json     # …or as Gateway API HTTPRoutes
 ```
@@ -188,7 +189,8 @@ anything was not translated.
 | service `check` | `readinessProbe` | a Consul check gates traffic; with `check_restart`, also a `livenessProbe` |
 | `resources { memory, memory_max }` | memory request and limit | |
 | `resources { cpu }` (MHz) | CPU request in millicores | assumes 1000 MHz = 1 core; no CPU limit (Nomad CPU is a share): reported |
-| `update { max_parallel, min_healthy_time, healthy_deadline }` | `maxSurge` (with `maxUnavailable: 0`), `minReadySeconds`, `progressDeadlineSeconds` | `canary`, `auto_revert`: reported |
+| `update { max_parallel, min_healthy_time, healthy_deadline }` | `maxSurge` (with `maxUnavailable: 0`), `minReadySeconds`, `progressDeadlineSeconds` | `canary`, `auto_revert`: reported, unless `--canary rollout` |
+| `update { canary, auto_promote, auto_revert }` with `--canary rollout` | an Argo Rollout: `setWeight` = canary / count, then a pause (indefinite, or `min_healthy_time` with `auto_promote`); `auto_revert` → `progressDeadlineAbort` | needs the Argo Rollouts controller: reported; an HPA then scales the Rollout |
 | `template` with static content | a ConfigMap mounted at the same path (`/local`, `/secrets`) | `change_mode` restart does not happen on a ConfigMap change: reported |
 | `template` reading Vault or Consul, `vault` | — | reported, with External Secrets / Vault Agent Injector |
 | `constraint` on `${attr.kernel.name}`, `${attr.cpu.arch}` (equality) | `nodeSelector` on `kubernetes.io/os`, `kubernetes.io/arch` | exact |

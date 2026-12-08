@@ -122,7 +122,11 @@ func (c *converter) hpa(g *nomad.TaskGroup, where, name, kind string) {
 		return
 	}
 
-	spec := yaml.M("scaleTargetRef", yaml.M("apiVersion", "apps/v1", "kind", kind, "name", name))
+	apiVersion := "apps/v1"
+	if kind == "Rollout" {
+		apiVersion = "argoproj.io/v1alpha1"
+	}
+	spec := yaml.M("scaleTargetRef", yaml.M("apiVersion", apiVersion, "kind", kind, "name", name))
 	if s.Min > 0 {
 		spec.Set("minReplicas", s.Min)
 	}

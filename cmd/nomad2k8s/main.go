@@ -34,6 +34,10 @@ Flags:
   --report FORMAT  the report on stderr: text (default) or markdown
   --strict         exit 3 when something was not translated (the manifests are still written)
 
+Updates:
+  --canary rollout       a job with canary updates becomes an Argo Rollout instead of a
+                         Deployment (needs Argo Rollouts in the cluster); default: reported
+
 Volumes (CSI):
   --volume-size NAME=SIZE  the storage request of the claim for the job's volume NAME, e.g.
                            data=20Gi; repeatable. The job does not hold the size (the Nomad
@@ -64,6 +68,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	ingressClass := fs.String("ingress-class", "", "")
 	route := fs.String("route", "ingress", "")
 	gateway := fs.String("gateway", "", "")
+	canary := fs.String("canary", "", "")
 	sizes := sizeFlag{}
 	fs.Var(sizes, "volume-size", "")
 	showVersion := fs.Bool("version", false, "")
@@ -83,6 +88,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintf(stderr, "nomad2k8s takes one job file (or - for stdin), got %d\n\n%s", fs.NArg(), usage)
+		return 2
+	}
+	if *canary != "" && *canary != "rollout" {
+		fmt.Fprintf(stderr, "--canary must be rollout, got %q\n", *canary)
 		return 2
 	}
 	if *route != "ingress" && *route != "httproute" {
@@ -110,7 +119,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	res := convert.ConvertWith(job, convert.Options{IngressClass: *ingressClass, Route: *route, Gateway: *gateway,
-		VolumeSizes: sizes})
+		VolumeSizes: sizes, Canary: *canary})
 
 	if *outDir == "" {
 		fmt.Fprint(stdout, yaml.EmitAll(res.Objects))

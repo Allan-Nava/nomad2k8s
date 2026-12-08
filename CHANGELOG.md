@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A canary as an Argo Rollout** (NK-14). With `--canary rollout`, a job with canary updates is
+  an Argo Rollout instead of a Deployment: a `setWeight` step at the canaries' share of the
+  count, then a pause (indefinite for a manual promotion, `min_healthy_time` with
+  `auto_promote`), `max_parallel` as `maxSurge`, `auto_revert` as `progressDeadlineAbort`; an
+  HPA scales the Rollout.
+
 ## [0.2.0] - 2026-12-08
 
 The first published release. A Nomad job in its JSON form becomes Kubernetes manifests, and
