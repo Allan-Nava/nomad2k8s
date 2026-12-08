@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **Spreads and datacenters become topology spread constraints** (NK-11). A `spread` on the
+  datacenter, a hostname, a node class or a meta value is a `topologySpreadConstraint` with
+  `maxSkew: 1` and `whenUnsatisfiable: ScheduleAnyway` on the zone, `kubernetes.io/hostname` or a
+  node label, and a job over several datacenters spreads across zones. Datacenters read as zones
+  and Nomad's target percentages are reported as approximations.
+
 ## [0.1.0] - 2026-12-08
 
 The first release. A Nomad job in its JSON form becomes Kubernetes manifests, and every field

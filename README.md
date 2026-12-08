@@ -16,7 +16,7 @@ One static Go binary, zero dependencies.
 ```console
 $ nomad job run -output web.nomad.hcl > web.json
 $ nomad2k8s web.json > web.yaml
-4 objects written; 9 fields not translated, 5 approximated
+4 objects written; 8 fields not translated, 6 approximated
 
 [not translated] group "api": canary = 1
   → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step and can promote or abort on metrics
@@ -190,7 +190,8 @@ anything was not translated.
 | `template` reading Vault or Consul, `vault` | — | reported, with External Secrets / Vault Agent Injector |
 | `constraint` on `${attr.kernel.name}`, `${attr.cpu.arch}` (equality) | `nodeSelector` on `kubernetes.io/os`, `kubernetes.io/arch` | exact |
 | `constraint` on `${node.class}`, `${meta.<key>}` (equality) | `nodeSelector` on `node-class`, `<key>` | the label must be put on the nodes: reported with the `kubectl label` |
-| other `constraint`s, `affinity`, `spread`, `datacenters` | — | reported, with nodeAffinity / podAntiAffinity (`distinct_hosts`) / topology spread |
+| `spread` on `${node.datacenter}`, a hostname, `${node.class}`, `${meta.<key>}`; several `datacenters` | `topologySpreadConstraints` (`maxSkew: 1`, `ScheduleAnyway`) on `topology.kubernetes.io/zone`, `kubernetes.io/hostname`, or the node label | datacenters as zones and target percentages: reported (approximated); a system job gets none |
+| other `constraint`s, `affinity` | — | reported, with nodeAffinity / podAntiAffinity (`distinct_hosts`) |
 | `volume`, `volume_mount`, `artifact`, `scaling` | — | reported: hostPath is a security decision, not a translation |
 
 Every object carries `app.kubernetes.io/name` (the job), `app.kubernetes.io/component` (the

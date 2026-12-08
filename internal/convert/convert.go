@@ -21,6 +21,8 @@
 //	update                   rolling update: max_parallel → maxSurge, min_healthy_time →
 //	                         minReadySeconds, healthy_deadline → progressDeadlineSeconds
 //	template, static         ConfigMap mounted where Nomad renders it (/local, /secrets)
+//	spread, datacenters      topologySpreadConstraints, ScheduleAnyway: datacenter → zone,
+//	                         hostname → kubernetes.io/hostname, node.class/meta.* → a label (NK-11)
 //	constraint, equality     nodeSelector: kernel → kubernetes.io/os, cpu.arch →
 //	                         kubernetes.io/arch, node.class and meta.* → a node label (NK-9)
 package convert
@@ -116,15 +118,8 @@ func ConvertWith(job *nomad.Job, opts Options) Result {
 func (c *converter) jobNotes() {
 	j := c.job
 	where := fmt.Sprintf("job %q", j.Name)
-	if len(j.Datacenters) > 0 && !(len(j.Datacenters) == 1 && j.Datacenters[0] == "*") {
-		c.note(NotTranslated, where, "datacenters "+strings.Join(j.Datacenters, ", "),
-			"a cluster usually spans one region: spread across zones with topologySpreadConstraints on topology.kubernetes.io/zone, or deploy to one cluster per data centre")
-	}
 	if len(j.Affinities) > 0 {
 		c.note(NotTranslated, where, "affinities", "nodeAffinity with preferredDuringSchedulingIgnoredDuringExecution")
-	}
-	if len(j.Spreads) > 0 {
-		c.note(NotTranslated, where, "spread", "topologySpreadConstraints")
 	}
 	if j.Type == "sysbatch" {
 		c.note(NotTranslated, where, "type sysbatch (a batch run on every node)",
@@ -300,6 +295,9 @@ func (c *converter) group(g *nomad.TaskGroup) {
 	}
 	if sel.Len() > 0 {
 		pod.Set("nodeSelector", sel)
+	}
+	if spread := c.spreads(g, where); len(spread) > 0 {
+		pod.Set("topologySpreadConstraints", spread)
 	}
 	if hostNetwork || c.hostNet {
 		pod.Set("hostNetwork", true)

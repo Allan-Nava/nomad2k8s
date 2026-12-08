@@ -24,7 +24,7 @@ type Job struct {
 	Datacenters []string
 	Constraints []Constraint
 	Affinities  []json.RawMessage
-	Spreads     []json.RawMessage
+	Spreads     []Spread
 	Update      *Update
 	Periodic    *Periodic
 	Meta        map[string]string
@@ -36,6 +36,7 @@ type TaskGroup struct {
 	Name          string
 	Count         *int
 	Constraints   []Constraint
+	Spreads       []Spread
 	Networks      []Network
 	Services      []Service
 	Tasks         []Task
@@ -162,6 +163,19 @@ type VolumeMount struct {
 	Volume      string
 	Destination string
 	ReadOnly    bool
+}
+
+// Spread asks the scheduler to spread allocations over the values of a node attribute.
+type Spread struct {
+	Attribute    string
+	Weight       int
+	SpreadTarget []SpreadTarget
+}
+
+// SpreadTarget is the share of allocations a spread wants on one value.
+type SpreadTarget struct {
+	Value   string
+	Percent int
 }
 
 // Constraint is a placement rule.

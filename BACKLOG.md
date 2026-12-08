@@ -64,8 +64,13 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   entrypoints and the services' port are consumed; middlewares, `||`, `!`, other matchers and
   unknown Traefik tags reported. The HTTPRoute is tested, not yet kubeconform-validated (it is a
   CRD). <!-- nk: prio=med size=M labels=convert,cli ver=0.1.0 -->
-- [ ] **NK-11 — Spread and datacenters**: `spread` on `${node.datacenter}` and a multi-dc job
-  become topologySpreadConstraints on topology.kubernetes.io/zone. <!-- nk: prio=low size=S labels=convert -->
+- [x] **NK-11 — Spread and datacenters**: `spread` on `${node.datacenter}` and a multi-dc job
+  become topologySpreadConstraints on topology.kubernetes.io/zone. Done: the job's and the
+  group's spreads on the datacenter, a hostname, `${node.class}` or `${meta.<key>}` become
+  constraints with `maxSkew: 1` and `ScheduleAnyway` (Nomad's spread is a preference) on the
+  zone, `kubernetes.io/hostname` or the node label; several datacenters add the zone spread;
+  datacenters as zones, labels to put on nodes and target percentages are approximated notes;
+  other attributes are reported; a system job gets none. <!-- nk: prio=low size=S labels=convert ver=main -->
 - [ ] **NK-12 — Scaling to an HPA**: a group's scaling block with CPU or memory targets as a
   HorizontalPodAutoscaler; other policies reported. <!-- nk: prio=low size=S labels=convert -->
 - [ ] **NK-13 — CSI volumes to claims**: a csi group volume as a PersistentVolumeClaim and its

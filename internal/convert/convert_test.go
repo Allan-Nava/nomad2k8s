@@ -236,8 +236,13 @@ func TestServiceJobBecomesADeploymentAndAService(t *testing.T) {
 	if noteAbout(r, NotTranslated, "constraint", "kernel.name") {
 		t.Error("a translated constraint is not reported as untranslated")
 	}
-	if !noteAbout(r, NotTranslated, "datacenters") {
-		t.Error("datacenters are reported")
+	// NK-11: two datacenters become an even spread across zones, approximated.
+	tsc := get(t, d, "spec.template.spec.topologySpreadConstraints.0").(*yaml.Map)
+	if k, _ := tsc.Get("topologyKey"); k != "topology.kubernetes.io/zone" {
+		t.Errorf("datacenters dc1, dc2 spread on zones, got %v", k)
+	}
+	if !noteAbout(r, Approximated, "datacenters", "zone") {
+		t.Error("datacenters as zones is an assumption: reported")
 	}
 
 	svc := find(t, r, "Service", "web-api")
@@ -486,5 +491,60 @@ func TestTraefikRoutersBecomeAnHTTPRoute(t *testing.T) {
 		if k, _ := o.Get("kind"); k == "Ingress" {
 			t.Error("no Ingress when HTTPRoute is asked")
 		}
+	}
+}
+
+// NK-11: spread blocks become topologySpreadConstraints.
+func TestSpreadsBecomeTopologySpreadConstraints(t *testing.T) {
+	r := convertJSON(t, `{"ID": "s", "Datacenters": ["dc1"],
+	  "Spreads": [{"Attribute": "${node.datacenter}", "Weight": 100,
+	               "SpreadTarget": [{"Value": "dc1", "Percent": 70}, {"Value": "dc2", "Percent": 30}]}],
+	  "TaskGroups": [{"Name": "g", "Count": 4,
+	    "Spreads": [{"Attribute": "${attr.unique.hostname}"}, {"Attribute": "${meta.rack}"}, {"Attribute": "${attr.cpu.numcores}"}],
+	    "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"}}]}]}`)
+	d := find(t, r, "Deployment", "s-g")
+	tscs := get(t, d, "spec.template.spec.topologySpreadConstraints").(yaml.List)
+	keys := []string{}
+	for _, x := range tscs {
+		m := x.(*yaml.Map)
+		k, _ := m.Get("topologyKey")
+		keys = append(keys, k.(string))
+		if w, _ := m.Get("whenUnsatisfiable"); w != "ScheduleAnyway" {
+			t.Errorf("%v: Nomad's spread is a preference: ScheduleAnyway", k)
+		}
+		if s, _ := m.Get("maxSkew"); s != 1 {
+			t.Errorf("%v: maxSkew 1", k)
+		}
+		sel, _ := m.Get("labelSelector")
+		ml, _ := sel.(*yaml.Map).Get("matchLabels")
+		if c, _ := ml.(*yaml.Map).Get("app.kubernetes.io/component"); c != "g" {
+			t.Errorf("%v: the selector picks the group's own pods", k)
+		}
+	}
+	want := []string{"topology.kubernetes.io/zone", "kubernetes.io/hostname", "rack"}
+	if strings.Join(keys, ",") != strings.Join(want, ",") {
+		t.Errorf("topology keys %v, want %v", keys, want)
+	}
+	if !noteAbout(r, Approximated, "spread", "70") {
+		t.Error("target percentages have no equivalent: reported")
+	}
+	if !noteAbout(r, Approximated, "meta.rack", "rack") {
+		t.Error("a meta spread needs the label on the nodes: reported")
+	}
+	if !noteAbout(r, NotTranslated, "cpu.numcores") {
+		t.Error("an attribute with no node label is reported")
+	}
+	// One datacenter is the cluster itself: no spread of its own, and said so once.
+	if noteAbout(r, NotTranslated, "datacenters") {
+		t.Error("a single datacenter is not untranslated")
+	}
+}
+
+func TestSystemJobsGetNoSpread(t *testing.T) {
+	r := convertJSON(t, `{"ID": "agent", "Type": "system", "Datacenters": ["dc1", "dc2"],
+	  "TaskGroups": [{"Name": "g", "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "a:1"}}]}]}`)
+	ds := find(t, r, "DaemonSet", "agent-g")
+	if has(ds, "spec.template.spec.topologySpreadConstraints") {
+		t.Error("a DaemonSet runs on every node: no spread")
 	}
 }
