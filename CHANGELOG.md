@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Traefik routers become an Ingress, or an HTTPRoute** (NK-10). A service's
+  `traefik.http.routers.<r>.rule` of `Host`, `PathPrefix` and `Path` joined by `&&` is an Ingress
+  rule on the Service's port, with `tls=true` as `spec.tls`; `--ingress-class` sets the class, and
+  `--route httproute --gateway ns/name` writes Gateway API HTTPRoutes instead. Middlewares,
+  `||` and other matchers are reported.
+
 - **Constraints become a nodeSelector** (NK-9). An equality constraint on `${attr.kernel.name}`
   or `${attr.cpu.arch}` is `kubernetes.io/os` or `kubernetes.io/arch`, exactly; one on
   `${node.class}` or `${meta.<key>}` becomes a node label, reported with the `kubectl label` that

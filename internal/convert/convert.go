@@ -62,7 +62,19 @@ type Result struct {
 
 const managedBy = "nomad2k8s"
 
+// Options are the choices a job cannot make for the cluster.
+type Options struct {
+	// IngressClass is the ingressClassName of the Ingresses written from Traefik tags; empty
+	// leaves it unset (the cluster's default class), and the report says so.
+	IngressClass string
+	// Route is what Traefik router tags become: "ingress" (default) or "httproute".
+	Route string
+	// Gateway is the parent of the HTTPRoutes, "namespace/name" or "name".
+	Gateway string
+}
+
 type converter struct {
+	opts  Options
 	job   *nomad.Job
 	notes []Note
 	objs  []*yaml.Map
@@ -85,8 +97,11 @@ func (c *converter) note(l Level, where, what, hint string) {
 }
 
 // Convert converts a job.
-func Convert(job *nomad.Job) Result {
-	c := &converter{job: job}
+func Convert(job *nomad.Job) Result { return ConvertWith(job, Options{}) }
+
+// ConvertWith converts a job with the cluster's choices.
+func ConvertWith(job *nomad.Job, opts Options) Result {
+	c := &converter{job: job, opts: opts}
 	c.jobNotes()
 	for i := range job.TaskGroups {
 		c.group(&job.TaskGroups[i])
@@ -384,9 +399,10 @@ func (c *converter) deploymentStrategy(where string, spec *yaml.Map, u *nomad.Up
 func (c *converter) service(g *nomad.TaskGroup, where string, s nomad.Service, ports map[string]port) {
 	name := dnsName(s.Name)
 	w := fmt.Sprintf("%s, service %q", where, s.Name)
-	if len(s.Tags) > 0 {
-		c.note(NotTranslated, w, "tags "+strings.Join(s.Tags, ", "),
-			"routing tags (Traefik, Fabio) become an Ingress or a Gateway API HTTPRoute; other tags are labels or annotations")
+	routers, rest := c.traefik(w, s.Tags)
+	if len(rest) > 0 {
+		c.note(NotTranslated, w, "tags "+strings.Join(rest, ", "),
+			"routing tags of another router (Fabio) become an Ingress or an HTTPRoute; other tags are labels or annotations")
 	}
 	if len(s.Connect) > 0 && string(s.Connect) != "null" {
 		c.note(NotTranslated, w, "Consul Connect (service mesh)",
@@ -406,6 +422,13 @@ func (c *converter) service(g *nomad.TaskGroup, where string, s nomad.Service, p
 			"selector", c.selector(g),
 			"ports", yaml.L(yaml.M("name", dnsName(p.label), "port", p.number, "targetPort", dnsName(p.label))),
 		)))
+	if len(routers) > 0 {
+		if c.opts.Route == "httproute" {
+			c.httpRoutes(g, w, name, p, routers)
+		} else {
+			c.ingress(g, w, name, p, routers)
+		}
+	}
 }
 
 // podSpec builds the pod from the group's tasks; nil when no task can be a container.

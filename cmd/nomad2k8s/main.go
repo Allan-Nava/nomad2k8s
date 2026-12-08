@@ -33,6 +33,11 @@ Flags:
   -o DIR           write one file per object into DIR (default: all manifests to stdout)
   --report FORMAT  the report on stderr: text (default) or markdown
   --strict         exit 3 when something was not translated (the manifests are still written)
+
+Routing (Traefik router tags on a service):
+  --ingress-class NAME   ingressClassName of the Ingresses (default: unset, the cluster's default)
+  --route KIND           ingress (default) or httproute (Gateway API)
+  --gateway NS/NAME      the parent Gateway of the HTTPRoutes
   --version        print the version
 
 The manifests are a starting point, not a migration: read the report. A canary, a Vault
@@ -51,6 +56,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	outDir := fs.String("o", "", "")
 	report := fs.String("report", "text", "")
 	strict := fs.Bool("strict", false, "")
+	ingressClass := fs.String("ingress-class", "", "")
+	route := fs.String("route", "ingress", "")
+	gateway := fs.String("gateway", "", "")
 	showVersion := fs.Bool("version", false, "")
 	help := fs.Bool("help", false, "")
 	fs.BoolVar(help, "h", false, "")
@@ -68,6 +76,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 	}
 	if fs.NArg() != 1 {
 		fmt.Fprintf(stderr, "nomad2k8s takes one job file (or - for stdin), got %d\n\n%s", fs.NArg(), usage)
+		return 2
+	}
+	if *route != "ingress" && *route != "httproute" {
+		fmt.Fprintf(stderr, "--route must be ingress or httproute, got %q\n", *route)
 		return 2
 	}
 	if *report != "text" && *report != "markdown" {
@@ -90,7 +102,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "nomad2k8s: %v\n", err)
 		return 1
 	}
-	res := convert.Convert(job)
+	res := convert.ConvertWith(job, convert.Options{IngressClass: *ingressClass, Route: *route, Gateway: *gateway})
 
 	if *outDir == "" {
 		fmt.Fprint(stdout, yaml.EmitAll(res.Objects))

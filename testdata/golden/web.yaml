@@ -108,3 +108,29 @@ spec:
     - name: http
       port: 8080
       targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-api
+  namespace: shop
+  labels:
+    app.kubernetes.io/name: web
+    app.kubernetes.io/component: api
+    app.kubernetes.io/managed-by: nomad2k8s
+spec:
+  tls:
+    - hosts:
+        - shop.example.com
+      secretName: web-api-tls
+  rules:
+    - host: shop.example.com
+      http:
+        paths:
+          - path: /api
+            pathType: Prefix
+            backend:
+              service:
+                name: web-api
+                port:
+                  name: http

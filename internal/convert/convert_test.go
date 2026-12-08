@@ -244,8 +244,13 @@ func TestServiceJobBecomesADeploymentAndAService(t *testing.T) {
 	if get(t, svc, "spec.ports.0.port") != 8080 || get(t, svc, "spec.ports.0.targetPort") != "http" {
 		t.Error("the Consul service is a Service on the named port")
 	}
-	if !noteAbout(r, NotTranslated, "traefik.enable=true") {
-		t.Error("service tags (traefik routing) are reported: they become an Ingress or HTTPRoute")
+	// NK-10: the Traefik router is an Ingress; its middleware is reported.
+	ing := find(t, r, "Ingress", "web-api")
+	if get(t, ing, "spec.rules.0.host") != "shop.example.com" || get(t, ing, "spec.rules.0.http.paths.0.path") != "/api" {
+		t.Error("the router's host and path are the Ingress rule")
+	}
+	if !noteAbout(r, NotTranslated, "middlewares", "ratelimit@file") {
+		t.Error("the middleware is reported")
 	}
 }
 
@@ -372,5 +377,114 @@ func TestConflictingConstraintsAreReported(t *testing.T) {
 	}
 	if !noteAbout(r, NotTranslated, "conflict", "arm64") {
 		t.Error("the conflicting one is reported")
+	}
+}
+
+// A job whose service carries Traefik's router tags, as Consul catalog routing writes them.
+const routed = `{"ID": "shop", "TaskGroups": [{"Name": "web", "Count": 2,
+  "Networks": [{"DynamicPorts": [{"Label": "http", "To": 8080}]}],
+  "Services": [{"Name": "shop-web", "PortLabel": "http", "Tags": [
+    "traefik.enable=true",
+    "traefik.http.routers.shop.rule=Host(` + "`shop.example.com`" + `) && PathPrefix(` + "`/api`" + `)",
+    "traefik.http.routers.shop.entrypoints=websecure",
+    "traefik.http.routers.shop.tls=true",
+    "traefik.http.routers.shop.tls.certresolver=le",
+    "traefik.http.routers.shop.middlewares=auth@file",
+    "traefik.http.routers.health.rule=Host(` + "`shop.example.com`" + `) && Path(` + "`/healthz`" + `)",
+    "traefik.http.routers.admin.rule=Host(` + "`admin.example.com`" + `) || HostRegexp(` + "`{x:.+}.example.com`" + `)",
+    "traefik.http.services.shop.loadbalancer.server.port=8080",
+    "version=1.4"
+  ]}],
+  "Tasks": [{"Name": "web", "Driver": "docker", "Config": {"image": "shop:1", "ports": ["http"]}}]}]}`
+
+func convertWith(t *testing.T, js string, o Options) Result {
+	t.Helper()
+	job, err := nomad.Parse(strings.NewReader(js))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return ConvertWith(job, o)
+}
+
+// NK-10: Traefik router tags become an Ingress for the service.
+func TestTraefikRoutersBecomeAnIngress(t *testing.T) {
+	r := convertWith(t, routed, Options{IngressClass: "traefik"})
+	ing := find(t, r, "Ingress", "shop-web")
+	if get(t, ing, "apiVersion") != "networking.k8s.io/v1" || get(t, ing, "spec.ingressClassName") != "traefik" {
+		t.Error("networking.k8s.io/v1, with the class given")
+	}
+	// One rule per host; shop.example.com has two paths, from two routers.
+	if get(t, ing, "spec.rules.0.host") != "shop.example.com" {
+		t.Error("first host")
+	}
+	p := "spec.rules.0.http.paths."
+	if get(t, ing, p+"0.path") != "/api" || get(t, ing, p+"0.pathType") != "Prefix" {
+		t.Error("PathPrefix is a Prefix path")
+	}
+	if get(t, ing, p+"1.path") != "/healthz" || get(t, ing, p+"1.pathType") != "Exact" {
+		t.Error("Path is an Exact path")
+	}
+	if get(t, ing, p+"0.backend.service.name") != "shop-web" || get(t, ing, p+"0.backend.service.port.name") != "http" {
+		t.Error("the backend is the Service on the named port")
+	}
+	if has(ing, "spec.rules.1") {
+		t.Error("the admin router has an `||`: not translated, so no rule for admin.example.com")
+	}
+	// TLS: the hosts of the tls routers, a Secret to provide.
+	if get(t, ing, "spec.tls.0.hosts.0") != "shop.example.com" || get(t, ing, "spec.tls.0.secretName") != "shop-web-tls" {
+		t.Error("tls for shop.example.com in shop-web-tls")
+	}
+	if !noteAbout(r, Approximated, "tls", "shop-web-tls", "cert-manager") {
+		t.Error("the certificate is not translated: say which Secret and how to get it")
+	}
+	if !noteAbout(r, NotTranslated, "middlewares", "auth@file") {
+		t.Error("middlewares are reported")
+	}
+	if !noteAbout(r, NotTranslated, "admin", "||") {
+		t.Error("a rule with `||` or a regexp matcher is reported")
+	}
+	// Consumed tags are not reported again; the rest are.
+	if noteAbout(r, NotTranslated, "traefik.enable") || noteAbout(r, NotTranslated, "entrypoints=websecure") {
+		t.Error("enable and the standard entrypoints are consumed, not reported")
+	}
+	if !noteAbout(r, NotTranslated, "version=1.4") {
+		t.Error("a tag that is not Traefik's is still reported")
+	}
+}
+
+func TestIngressWithoutAClassSaysSo(t *testing.T) {
+	r := convertWith(t, routed, Options{})
+	ing := find(t, r, "Ingress", "shop-web")
+	if has(ing, "spec.ingressClassName") {
+		t.Error("no class given: none invented")
+	}
+	if !noteAbout(r, Approximated, "ingressClassName", "--ingress-class") {
+		t.Error("the missing class is reported with the flag that sets it")
+	}
+}
+
+// By flag, a Gateway API HTTPRoute instead of an Ingress.
+func TestTraefikRoutersBecomeAnHTTPRoute(t *testing.T) {
+	r := convertWith(t, routed, Options{Route: "httproute", Gateway: "infra/public"})
+	rt := find(t, r, "HTTPRoute", "shop-web")
+	if get(t, rt, "apiVersion") != "gateway.networking.k8s.io/v1" {
+		t.Error("gateway.networking.k8s.io/v1")
+	}
+	if get(t, rt, "spec.parentRefs.0.name") != "public" || get(t, rt, "spec.parentRefs.0.namespace") != "infra" {
+		t.Error("the parent gateway")
+	}
+	if get(t, rt, "spec.hostnames.0") != "shop.example.com" {
+		t.Error("hostnames")
+	}
+	if get(t, rt, "spec.rules.0.matches.0.path.type") != "PathPrefix" || get(t, rt, "spec.rules.0.matches.0.path.value") != "/api" {
+		t.Error("the prefix match")
+	}
+	if get(t, rt, "spec.rules.0.backendRefs.0.name") != "shop-web" || get(t, rt, "spec.rules.0.backendRefs.0.port") != 8080 {
+		t.Error("backendRefs take a port number")
+	}
+	for _, o := range r.Objects {
+		if k, _ := o.Get("kind"); k == "Ingress" {
+			t.Error("no Ingress when HTTPRoute is asked")
+		}
 	}
 }

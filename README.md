@@ -16,7 +16,7 @@ One static Go binary, zero dependencies.
 ```console
 $ nomad job run -output web.nomad.hcl > web.json
 $ nomad2k8s web.json > web.yaml
-3 objects written; 9 fields not translated, 3 approximated
+4 objects written; 9 fields not translated, 5 approximated
 
 [not translated] group "api": canary = 1
   → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step and can promote or abort on metrics
@@ -50,6 +50,9 @@ nomad2k8s job.json                        # manifests on stdout, report on stder
 nomad2k8s -o k8s/ job.json                # one file per object
 nomad2k8s --report markdown job.json 2> report.md
 nomad2k8s --strict job.json               # exit 3 if anything was not translated
+
+nomad2k8s --ingress-class traefik job.json                      # Traefik routers as Ingresses of that class
+nomad2k8s --route httproute --gateway infra/public job.json     # …or as Gateway API HTTPRoutes
 ```
 
 Exit status: 0 converted, 1 the job could not be read or written, 2 usage error, 3 with
@@ -67,7 +70,8 @@ Exit status: 0 converted, 1 the job could not be read or written, 2 usage error,
 | task with `lifecycle { hook = "prestart" }` | an init container | with `sidecar = true`, a native sidecar (`restartPolicy: Always`, Kubernetes 1.29+) |
 | network port with `to` (or a static port) | `containerPort`, and `NOMAD_PORT_<label>` in env | a dynamic port without `to` has no number: reported |
 | `env`, with `${NOMAD_PORT_x}` | env, with the port number | other `${…}` runtime variables: reported |
-| `service` | a Service on the named port | tags (routing) and Connect: reported |
+| `service` | a Service on the named port | Connect and non-Traefik tags: reported |
+| Traefik router tags (`traefik.http.routers.<r>.rule=Host(…) && PathPrefix(…)`) | an Ingress (or an HTTPRoute with `--route httproute`) on the Service | `tls=true` → `spec.tls` with a Secret to provide; middlewares, `\|\|` and other matchers: reported |
 | service `check` | `readinessProbe` | a Consul check gates traffic; with `check_restart`, also a `livenessProbe` |
 | `resources { memory, memory_max }` | memory request and limit | |
 | `resources { cpu }` (MHz) | CPU request in millicores | assumes 1000 MHz = 1 core; no CPU limit (Nomad CPU is a share): reported |

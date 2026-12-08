@@ -89,3 +89,25 @@ func TestStdinAndUsageErrors(t *testing.T) {
 		t.Errorf("a missing file: exit %d, want 1", code)
 	}
 }
+
+// NK-10: the routing flags reach the conversion.
+func TestRoutingFlags(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"--ingress-class", "traefik", "../../testdata/web.json"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "ingressClassName: traefik") {
+		t.Error("--ingress-class sets ingressClassName")
+	}
+	out.Reset()
+	errb.Reset()
+	if code := run([]string{"--route", "httproute", "--gateway", "infra/public", "../../testdata/web.json"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "kind: HTTPRoute") || strings.Contains(out.String(), "kind: Ingress") {
+		t.Error("--route httproute writes an HTTPRoute instead of an Ingress")
+	}
+	if code := run([]string{"--route", "nginx", "../../testdata/web.json"}, &out, &errb); code != 2 {
+		t.Errorf("--route nginx: exit %d, want 2", code)
+	}
+}

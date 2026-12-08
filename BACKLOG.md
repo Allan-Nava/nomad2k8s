@@ -55,8 +55,15 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   note giving the `kubectl label` to run; two constraints wanting different values of one label
   reported as a conflict; other operands reported, `distinct_hosts` with podAntiAffinity.
   <!-- nk: prio=med size=S labels=convert ver=main -->
-- [ ] **NK-10 — Ingress from routing tags**: Traefik's `traefik.http.routers.*.rule=Host(…)`
-  tags become an Ingress (or a Gateway API HTTPRoute, by flag) for the service. <!-- nk: prio=med size=M labels=convert -->
+- [x] **NK-10 — Ingress from routing tags**: Traefik's `traefik.http.routers.*.rule=Host(…)`
+  tags become an Ingress (or a Gateway API HTTPRoute, by flag) for the service. Done: rules of
+  `Host`, `PathPrefix` and `Path` joined by `&&` become rules (one per host, Prefix or Exact) on
+  the Service's named port; `tls=true` a `spec.tls` with the Secret to provide (reported, with
+  cert-manager); `--ingress-class`, or a note that the default class serves it; with `--route
+  httproute --gateway ns/name`, one HTTPRoute per host set. `traefik.enable`, the standard
+  entrypoints and the services' port are consumed; middlewares, `||`, `!`, other matchers and
+  unknown Traefik tags reported. The HTTPRoute is tested, not yet kubeconform-validated (it is a
+  CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
 - [ ] **NK-11 — Spread and datacenters**: `spread` on `${node.datacenter}` and a multi-dc job
   become topologySpreadConstraints on topology.kubernetes.io/zone. <!-- nk: prio=low size=S labels=convert -->
 - [ ] **NK-12 — Scaling to an HPA**: a group's scaling block with CPU or memory targets as a

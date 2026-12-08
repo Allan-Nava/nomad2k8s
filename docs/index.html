@@ -74,7 +74,7 @@
     <h2 id="look">At a glance</h2>
 <pre class="term" tabindex="0"><code><span class="dim">$</span> nomad job run -output web.nomad.hcl &gt; web.json
 <span class="dim">$</span> nomad2k8s web.json &gt; web.yaml
-3 objects written; 9 fields not translated, 3 approximated
+4 objects written; 9 fields not translated, 5 approximated
 
 <span class="bad">[not translated]</span> group "api": canary = 1
   → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step
@@ -105,7 +105,7 @@
       </li>
       <li class="nv-tile nv-tile--w2">
         <h3 class="nv-tile__title">It says what to do</h3>
-        <p class="nv-tile__text">Each untranslated field comes with the Kubernetes way: Argo Rollouts for a canary, External Secrets for Vault, nodeSelector for a constraint, an Ingress for routing tags.</p>
+        <p class="nv-tile__text">Each untranslated field comes with the Kubernetes way: Argo Rollouts for a canary, External Secrets for Vault, podAntiAffinity for distinct hosts, the controller's middleware for a Traefik one.</p>
       </li>
     </ul>
   </section>
@@ -123,7 +123,8 @@
           <tr><td>task, <code>docker</code> or <code>podman</code></td><td>a container</td><td><code>entrypoint</code>/<code>command</code> → <code>command</code>, <code>args</code> → <code>args</code></td></tr>
           <tr><td><code>lifecycle { hook = "prestart" }</code></td><td>an init container</td><td>with <code>sidecar = true</code>, a native sidecar (Kubernetes 1.29+)</td></tr>
           <tr><td>port with <code>to</code>, or static</td><td><code>containerPort</code>, and <code>NOMAD_PORT_&lt;label&gt;</code> in env</td><td>a dynamic port without <code>to</code>: reported</td></tr>
-          <tr><td><code>service</code></td><td>a Service on the named port</td><td>tags and Connect: reported</td></tr>
+          <tr><td><code>service</code></td><td>a Service on the named port</td><td>Connect and non-Traefik tags: reported</td></tr>
+          <tr><td>Traefik router tags</td><td>an Ingress, or an HTTPRoute (<code>--route httproute</code>)</td><td><code>Host</code>, <code>PathPrefix</code>, <code>Path</code> with <code>&amp;&amp;</code>; TLS as <code>spec.tls</code>; middlewares and other matchers: reported</td></tr>
           <tr><td>service <code>check</code></td><td><code>readinessProbe</code></td><td>with <code>check_restart</code>, also a <code>livenessProbe</code></td></tr>
           <tr><td><code>resources { memory, memory_max }</code></td><td>memory request and limit</td><td></td></tr>
           <tr><td><code>resources { cpu }</code> (MHz)</td><td>CPU request in millicores</td><td>1000 MHz = 1 core assumed; no CPU limit: reported</td></tr>
@@ -137,7 +138,7 @@
         </tbody>
       </table>
     </div>
-    <p>Several of the "reported" rows are planned as manifests in the next versions: an Ingress from Traefik tags, an HPA, claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
+    <p>Several of the "reported" rows are planned as manifests in the next versions: an HPA, claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
   </section>
 
   <section aria-labelledby="start">
@@ -150,7 +151,10 @@ nomad job inspect web &gt; job.json                 # from a running cluster
 nomad2k8s job.json                         # manifests on stdout, report on stderr
 nomad2k8s -o k8s/ job.json                 # one file per object
 nomad2k8s --report markdown job.json 2&gt; report.md
-nomad2k8s --strict job.json                # exit 3 if anything was not translated</code></pre>
+nomad2k8s --strict job.json                # exit 3 if anything was not translated
+
+nomad2k8s --ingress-class traefik job.json                    # Traefik routers as Ingresses
+nomad2k8s --route httproute --gateway infra/public job.json   # …or as Gateway API HTTPRoutes</code></pre>
   </section>
 
   <section aria-labelledby="not">
