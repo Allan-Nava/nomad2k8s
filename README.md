@@ -3,7 +3,8 @@
 # nomad2k8s
 
 **Turn a Nomad job into Kubernetes manifests, and say what did not translate.**
-Site: <https://allan-nava.github.io/nomad2k8s/>
+Site: <https://allan-nava.github.io/nomad2k8s/> · Write-up:
+[Nomad to Kubernetes: what maps and what doesn't](https://allan-nava.github.io/blog/2026/12/08/nomad-to-kubernetes-what-maps.html)
 
 Moving from Nomad to Kubernetes is mostly mechanical — a group is a pod, a task is a container,
 a Consul service is a Service — and partly not: a canary, a Vault template or a placement

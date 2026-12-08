@@ -98,7 +98,7 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   ways to install, cosign verification, the image's stdin/mount/user use, GitLab CI and GitHub
   Actions examples, the release steps. <!-- nk: prio=high size=M labels=ci,docs ver=0.2.0 -->
 
-## v0.3.0 — For a real migration <!-- ms: phase=next -->
+## v0.3.0 — For a real migration <!-- ms: phase=shipped -->
 
 - [x] **NK-14 — Canary as an Argo Rollout**: by flag, a Rollout with a canary strategy instead of
   a Deployment when the job has `canary`. Done: `--canary rollout`; the steps are setWeight
@@ -122,5 +122,6 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   children, with the token from NOMAD_TOKEN only; one report — a summary table, then a section
   per job — and `-o DIR/<job>/`. A job that cannot be read is named and the others still convert
   (exit 1). One file keeps the original output, byte for byte. <!-- nk: prio=low size=M labels=cli ver=0.3.0 -->
-- [ ] **NK-17 — Write-up**: "Nomad to Kubernetes: what maps and what doesn't", on
-  allan-nava.github.io, from the mapping and the report. <!-- nk: prio=med size=S labels=docs -->
+- [x] **NK-17 — Write-up**: "Nomad to Kubernetes: what maps and what doesn't", on
+  allan-nava.github.io, from the mapping and the report. Done:
+  <https://allan-nava.github.io/blog/2026/12/08/nomad-to-kubernetes-what-maps.html>, linked from the README and the site. <!-- nk: prio=med size=S labels=docs ver=main -->
