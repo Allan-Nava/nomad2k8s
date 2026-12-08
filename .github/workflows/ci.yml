@@ -39,6 +39,14 @@ jobs:
           docker run --rm -v "$PWD:/w" -w /w ghcr.io/yannh/kubeconform:v0.8.0 \
             -strict -summary -kubernetes-version 1.33.0 testdata/golden/*.yaml
 
+  # Every action ref exists: GitHub resolves them only at run time, and release.yml runs only
+  # on a tag (v0.1.0's first run failed on sigstore/cosign-installer@v4, which has no v4 tag).
+  actions:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh scripts/actions_resolve.sh
+
   # The release config is valid before a tag finds out it is not.
   goreleaser:
     runs-on: ubuntu-latest

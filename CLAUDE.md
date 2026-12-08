@@ -53,6 +53,9 @@ A changed mapping or flag changes `docs/index.html` too (its table and its examp
   `v0.1.0`, for images; release URLs keep the `v`.
 - `Dockerfile` builds the same image from a checkout; CI builds it and diffs its output against
   the golden files, and runs `goreleaser check`. A change to either Dockerfile keeps them alike.
+- **Every `uses:` ref must exist**: `scripts/actions_resolve.sh` (in CI) checks each one, because
+  GitHub resolves actions only when a workflow runs and `release.yml` runs only on a tag. Some
+  actions publish no major tag (`sigstore/cosign-installer`): pin their full version.
 - The cask's quarantine hook is in Homebrew's install-steps DSL with `must_succeed: false`
   (as segcheck SC-108); `brew.yml` installs it on macOS runners after each release.
 - **The documentation is part of the change.** A new flag, install path or image detail goes in
