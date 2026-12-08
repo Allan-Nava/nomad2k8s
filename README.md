@@ -55,7 +55,7 @@ Download the archive for your system from the
 `windows`, `amd64` or `arm64` — and put `nomad2k8s` on your `PATH`:
 
 ```bash
-VERSION=0.2.0   # the release you want, without the v
+VERSION=0.3.0   # the release you want, without the v
 curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/nomad2k8s_${VERSION}_linux_amd64.tar.gz"
 curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
@@ -77,8 +77,8 @@ cosign verify-blob checksums.txt \
 ### Docker
 
 A multi-arch image (`linux/amd64`, `linux/arm64`) on GHCR: the static binary on
-`distroless/static:nonroot`, so no shell and not root. Image tags carry no `v`: `0.2.0`, not
-`v0.2.0`; `latest` is the newest release. Pin a version in anything automated.
+`distroless/static:nonroot`, so no shell and not root. Image tags carry no `v`: `0.3.0`, not
+`v0.3.0`; `latest` is the newest release. Pin a version in anything automated.
 
 ```bash
 # The job on stdin, the manifests on stdout, the report on stderr: no volume needed.
@@ -96,7 +96,7 @@ docker run --rm -v "$PWD:/work" -w /work --user "$(id -u):$(id -g)" \
 The image is signed with cosign too:
 
 ```bash
-cosign verify ghcr.io/allan-nava/nomad2k8s:0.2.0 \
+cosign verify ghcr.io/allan-nava/nomad2k8s:0.3.0 \
   --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
@@ -158,7 +158,7 @@ takes the binary from the release on a small image:
 nomad2k8s:
   image: alpine:3.22
   variables:
-    NOMAD2K8S_VERSION: "0.3.0"   # a directory as input needs 0.3.0
+    NOMAD2K8S_VERSION: "0.3.0"
   before_script:
     - wget -qO- "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${NOMAD2K8S_VERSION}/nomad2k8s_${NOMAD2K8S_VERSION}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin nomad2k8s
   script:
@@ -177,8 +177,7 @@ nomad2k8s:
       ghcr.io/allan-nava/nomad2k8s:0.3.0 -o k8s/ --report markdown nomad/ 2>> "$GITHUB_STEP_SUMMARY"
 ```
 
-The markdown report — a summary table, then a section per job — lands in the job summary.
-(Passing a directory needs 0.3.0; with 0.2.0, convert one file at a time.) Add `--strict` to fail the job (exit 3) when
+The markdown report — a summary table, then a section per job — lands in the job summary. Add `--strict` to fail the job (exit 3) when
 anything was not translated.
 
 ## What becomes what

@@ -159,7 +159,7 @@ nomad2k8s --version</code></pre>
 
     <h3>A binary from the release</h3>
     <p>For <code>linux</code>, <code>darwin</code> or <code>windows</code>, <code>amd64</code> or <code>arm64</code>, with its checksum:</p>
-<pre tabindex="0"><code>VERSION=0.2.0   # the release, without the v
+<pre tabindex="0"><code>VERSION=0.3.0   # the release, without the v
 curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/nomad2k8s_${VERSION}_linux_amd64.tar.gz"
 curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
@@ -171,7 +171,7 @@ tar xzf "nomad2k8s_${VERSION}_linux_amd64.tar.gz" nomad2k8s &amp;&amp; sudo mv n
   --certificate-oidc-issuer https://token.actions.githubusercontent.com</code></pre>
 
     <h3>Docker</h3>
-    <p>A multi-arch image (<code>linux/amd64</code>, <code>linux/arm64</code>) on GHCR: the static binary on <code>distroless/static:nonroot</code>, no shell, not root. Image tags carry no <code>v</code> (<code>0.2.0</code>, not <code>v0.2.0</code>); pin one in anything automated.</p>
+    <p>A multi-arch image (<code>linux/amd64</code>, <code>linux/arm64</code>) on GHCR: the static binary on <code>distroless/static:nonroot</code>, no shell, not root. Image tags carry no <code>v</code> (<code>0.3.0</code>, not <code>v0.3.0</code>); pin one in anything automated.</p>
 <pre tabindex="0"><code># the job on stdin, manifests on stdout, report on stderr: no volume needed
 docker run --rm -i ghcr.io/allan-nava/nomad2k8s:latest - &lt; job.json &gt; k8s.yaml
 
@@ -218,7 +218,7 @@ nomad2k8s --route httproute --gateway infra/public job.json   # …or as Gateway
 <pre tabindex="0"><code>nomad2k8s:
   image: alpine:3.22
   variables:
-    NOMAD2K8S_VERSION: "0.3.0"   # a directory as input needs 0.3.0
+    NOMAD2K8S_VERSION: "0.3.0"
   before_script:
     - wget -qO- "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${NOMAD2K8S_VERSION}/nomad2k8s_${NOMAD2K8S_VERSION}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin nomad2k8s
   script:

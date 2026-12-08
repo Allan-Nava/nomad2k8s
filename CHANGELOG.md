@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-08
+
+For a real migration: the three things a team moving a fleet of jobs needs next. A canary
+becomes an Argo Rollout instead of a report line, Vault templates become ExternalSecrets that
+render the same files, and a whole directory of jobs — or every job of a running cluster —
+converts in one run with one report. The install examples and the CI recipes now convert a
+directory in a single call.
+
 ### Added
 
 - **Many jobs at once, or a whole cluster** (NK-16). Several files and directories convert in
@@ -93,5 +101,6 @@ resolves every action reference on each push, and everything listed for 0.1.0 sh
 - **A logo and a site**: <https://allan-nava.github.io/nomad2k8s/>, with the mapping table, the
   report, how to install and how to use it in CI.
 
-[Unreleased]: https://github.com/Allan-Nava/nomad2k8s/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/Allan-Nava/nomad2k8s/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/Allan-Nava/nomad2k8s/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/Allan-Nava/nomad2k8s/releases/tag/v0.2.0

@@ -36,7 +36,7 @@
 
 ## v0.3.0 — For a real migration
 
-- [x] **NK-14** — Canary as an Argo Rollout · med · M · convert, cli · `main`
-- [x] **NK-15** — Vault templates as ExternalSecrets · med · M · convert, cli · `main`
-- [x] **NK-16** — Many jobs at once · low · M · cli · `main`
+- [x] **NK-14** — Canary as an Argo Rollout · med · M · convert, cli · `0.3.0`
+- [x] **NK-15** — Vault templates as ExternalSecrets · med · M · convert, cli · `0.3.0`
+- [x] **NK-16** — Many jobs at once · low · M · cli · `0.3.0`
 - [ ] **NK-17** — Write-up · med · S · docs

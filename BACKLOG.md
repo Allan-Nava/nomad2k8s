@@ -106,7 +106,7 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   indefinite for a manual promotion or `min_healthy_time` with `auto_promote`; max_parallel as
   maxSurge, `auto_revert` as progressDeadlineAbort; the HPA targets the Rollout. Reported as
   approximated: Argo Rollouts must be installed. Without the flag the report names it. Tested,
-  not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
+  not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=0.3.0 -->
 - [x] **NK-15 — Vault templates as ExternalSecrets**: a `{{ with secret "path" }}` template as an
   ExternalSecret, mounted at the same path. Done with `--secret-store NAME` (a ClusterSecretStore):
   each `.Data.<key>` (KV v1) or `.Data.data.<key>` (KV v2) read is an entry of `spec.data`, the
@@ -114,13 +114,13 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   `envFrom`, files are mounted at the path Nomad wrote them to. Approximated: the KV v2 path
   rewrite (`secret/data/x` → `x`), the store's auth in place of the task's `vault` token, ESO's
   hourly refresh. Dynamic secrets (`…/creds/…`) and templates with other logic stay reported.
-  Tested, not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
+  Tested, not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=0.3.0 -->
 - [x] **NK-16 — Many jobs at once**: a directory of jobs, or all jobs from a Nomad address
   (`nomad job inspect` for each), with one report. Done: several files and directories (their
   `*.json`, in name order); `--from-nomad` (NOMAD_ADDR) or `--nomad-addr` reads every job of a
   cluster through `/v1/jobs?namespace=*` and `/v1/job/<id>`, skipping periodic and parameterized
   children, with the token from NOMAD_TOKEN only; one report — a summary table, then a section
   per job — and `-o DIR/<job>/`. A job that cannot be read is named and the others still convert
-  (exit 1). One file keeps the original output, byte for byte. <!-- nk: prio=low size=M labels=cli ver=main -->
+  (exit 1). One file keeps the original output, byte for byte. <!-- nk: prio=low size=M labels=cli ver=0.3.0 -->
 - [ ] **NK-17 — Write-up**: "Nomad to Kubernetes: what maps and what doesn't", on
   allan-nava.github.io, from the mapping and the report. <!-- nk: prio=med size=S labels=docs -->

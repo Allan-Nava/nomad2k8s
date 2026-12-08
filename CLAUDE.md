@@ -52,8 +52,8 @@ A changed mapping or flag changes `docs/index.html` too (its table and its examp
   `ghcr.io/allan-nava/nomad2k8s:X.Y.Z` from `Dockerfile.release` (signed), and the Homebrew cask
   (skipped without the `HOMEBREW_TAP_TOKEN` secret). It then runs the published image on
   `testdata/*.json` and diffs against the golden files.
-- **Image tags carry no `v`** (`.Version`): every doc that names a tag says `0.2.0`, never
-  `v0.2.0`, for images; release URLs keep the `v`.
+- **Image tags carry no `v`** (`.Version`): every doc that names a tag says `0.3.0`, never
+  `v0.3.0`, for images; release URLs keep the `v`.
 - `Dockerfile` builds the same image from a checkout; CI builds it and diffs its output against
   the golden files, and runs `goreleaser check`. A change to either Dockerfile keeps them alike.
 - **Every `uses:` ref must exist**: `scripts/actions_resolve.sh` (in CI) checks each one, because
