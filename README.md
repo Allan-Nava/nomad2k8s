@@ -22,7 +22,7 @@ $ nomad2k8s web.json > web.yaml
   → a Deployment has no canary: nomad2k8s --canary rollout writes a Rollout for Argo Rollouts instead; Flagger is the other way
 
 [not translated] group "api", task "api": template "secrets/db.env" is rendered by consul-template
-  → a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the Secret, mounted at the same path
+  → a Vault read: nomad2k8s --secret-store <ClusterSecretStore> writes an ExternalSecret for the External Secrets Operator, mounted at the same path
 …
 ```
 
@@ -127,6 +127,7 @@ nomad2k8s --strict job.json               # exit 3 if anything was not translate
 
 nomad2k8s --volume-size data=20Gi --volume-size backups=200Gi job.json   # the size of CSI claims
 nomad2k8s --canary rollout job.json                             # a canary job as an Argo Rollout
+nomad2k8s --secret-store vault job.json                         # Vault templates as ExternalSecrets
 nomad2k8s --ingress-class traefik job.json                      # Traefik routers as Ingresses of that class
 nomad2k8s --route httproute --gateway infra/public job.json     # …or as Gateway API HTTPRoutes
 ```
@@ -192,7 +193,8 @@ anything was not translated.
 | `update { max_parallel, min_healthy_time, healthy_deadline }` | `maxSurge` (with `maxUnavailable: 0`), `minReadySeconds`, `progressDeadlineSeconds` | `canary`, `auto_revert`: reported, unless `--canary rollout` |
 | `update { canary, auto_promote, auto_revert }` with `--canary rollout` | an Argo Rollout: `setWeight` = canary / count, then a pause (indefinite, or `min_healthy_time` with `auto_promote`); `auto_revert` → `progressDeadlineAbort` | needs the Argo Rollouts controller: reported; an HPA then scales the Rollout |
 | `template` with static content | a ConfigMap mounted at the same path (`/local`, `/secrets`) | `change_mode` restart does not happen on a ConfigMap change: reported |
-| `template` reading Vault or Consul, `vault` | — | reported, with External Secrets / Vault Agent Injector |
+| `template` reading Vault KV (`{{ with secret "…" }}`) with `--secret-store NAME` | an ExternalSecret (External Secrets Operator) on the ClusterSecretStore NAME; `env = true` through `envFrom`, a file mounted at the same path | KV v2 path rewrite and the store's auth replacing the task's `vault` token: approximated |
+| `template` with dynamic secrets (`…/creds/…`), Consul reads or other logic; `vault` without `--secret-store` | — | reported: ESO's VaultDynamicSecret generator, a Service DNS name, a ConfigMap |
 | `constraint` on `${attr.kernel.name}`, `${attr.cpu.arch}` (equality) | `nodeSelector` on `kubernetes.io/os`, `kubernetes.io/arch` | exact |
 | `constraint` on `${node.class}`, `${meta.<key>}` (equality) | `nodeSelector` on `node-class`, `<key>` | the label must be put on the nodes: reported with the `kubectl label` |
 | `spread` on `${node.datacenter}`, a hostname, `${node.class}`, `${meta.<key>}`; several `datacenters` | `topologySpreadConstraints` (`maxSkew: 1`, `ScheduleAnyway`) on `topology.kubernetes.io/zone`, `kubernetes.io/hostname`, or the node label | datacenters as zones and target percentages: reported (approximated); a system job gets none |

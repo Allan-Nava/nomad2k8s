@@ -38,6 +38,10 @@ Updates:
   --canary rollout       a job with canary updates becomes an Argo Rollout instead of a
                          Deployment (needs Argo Rollouts in the cluster); default: reported
 
+Secrets (Vault):
+  --secret-store NAME    Vault KV templates become ExternalSecrets for the External Secrets
+                         Operator, reading from the ClusterSecretStore NAME; default: reported
+
 Volumes (CSI):
   --volume-size NAME=SIZE  the storage request of the claim for the job's volume NAME, e.g.
                            data=20Gi; repeatable. The job does not hold the size (the Nomad
@@ -69,6 +73,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	route := fs.String("route", "ingress", "")
 	gateway := fs.String("gateway", "", "")
 	canary := fs.String("canary", "", "")
+	secretStore := fs.String("secret-store", "", "")
 	sizes := sizeFlag{}
 	fs.Var(sizes, "volume-size", "")
 	showVersion := fs.Bool("version", false, "")
@@ -119,7 +124,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 	res := convert.ConvertWith(job, convert.Options{IngressClass: *ingressClass, Route: *route, Gateway: *gateway,
-		VolumeSizes: sizes, Canary: *canary})
+		VolumeSizes: sizes, Canary: *canary, SecretStore: *secretStore})
 
 	if *outDir == "" {
 		fmt.Fprint(stdout, yaml.EmitAll(res.Objects))

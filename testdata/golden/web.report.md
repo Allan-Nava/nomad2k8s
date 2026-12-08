@@ -6,8 +6,8 @@
 |---|---|---|---|
 | 🔴 not translated | group "api" | dynamic port "metrics" has no `to`: no fixed number inside the task | give it `to = <port>` in the job, or pick the containerPort by hand; the task reads NOMAD_PORT_metrics |
 | 🔴 not translated | group "api", task "api" | env DB_ADDR = "${NOMAD_UPSTREAM_ADDR_db}" uses ${NOMAD_UPSTREAM_ADDR_db} | Nomad runtime variables have no value in Kubernetes: a Service DNS name for an upstream, the downward API for node and pod fields |
-| 🔴 not translated | group "api", task "api" | template "secrets/db.env" is rendered by consul-template | a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the Secret, mounted at the same path |
-| 🔴 not translated | group "api", task "api" | vault stanza (a Vault token in the task) | External Secrets Operator or the Vault Agent Injector, with Kubernetes auth in Vault |
+| 🔴 not translated | group "api", task "api" | template "secrets/db.env" is rendered by consul-template | a Vault read: nomad2k8s --secret-store <ClusterSecretStore> writes an ExternalSecret for the External Secrets Operator, mounted at the same path |
+| 🔴 not translated | group "api", task "api" | vault stanza (a Vault token in the task) | External Secrets Operator (nomad2k8s --secret-store) or the Vault Agent Injector, with Kubernetes auth in Vault |
 | 🔴 not translated | group "api", task "promtail" | driver "exec": not a container image | build an image for it (exec, raw_exec and java run a binary on the node), then add it as a container |
 | 🔴 not translated | group "api" | canary = 1 | a Deployment has no canary: nomad2k8s --canary rollout writes a Rollout for Argo Rollouts instead; Flagger is the other way |
 | 🔴 not translated | group "api" | auto_revert | a Deployment stops at progressDeadlineSeconds but does not roll back by itself: with --canary rollout, the Rollout aborts at the deadline; otherwise kubectl rollout undo |

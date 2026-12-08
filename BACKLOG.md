@@ -107,8 +107,14 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   maxSurge, `auto_revert` as progressDeadlineAbort; the HPA targets the Rollout. Reported as
   approximated: Argo Rollouts must be installed. Without the flag the report names it. Tested,
   not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
-- [ ] **NK-15 — Vault templates as ExternalSecrets**: a `{{ with secret "path" }}` template as an
-  ExternalSecret for the External Secrets Operator, mounted at the same path. <!-- nk: prio=med size=M labels=convert -->
+- [x] **NK-15 — Vault templates as ExternalSecrets**: a `{{ with secret "path" }}` template as an
+  ExternalSecret, mounted at the same path. Done with `--secret-store NAME` (a ClusterSecretStore):
+  each `.Data.<key>` (KV v1) or `.Data.data.<key>` (KV v2) read is an entry of `spec.data`, the
+  template's text becomes `target.template` in ESO's syntax; `env = true` templates load through
+  `envFrom`, files are mounted at the path Nomad wrote them to. Approximated: the KV v2 path
+  rewrite (`secret/data/x` → `x`), the store's auth in place of the task's `vault` token, ESO's
+  hourly refresh. Dynamic secrets (`…/creds/…`) and templates with other logic stay reported.
+  Tested, not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
 - [ ] **NK-16 — Many jobs at once**: a directory of jobs, or all jobs from a Nomad address
   (`nomad job inspect` for each), with one report. <!-- nk: prio=low size=M labels=cli -->
 - [ ] **NK-17 — Write-up**: "Nomad to Kubernetes: what maps and what doesn't", on

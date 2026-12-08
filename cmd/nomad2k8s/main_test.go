@@ -141,3 +141,14 @@ func TestCanaryFlag(t *testing.T) {
 		t.Errorf("--canary flagger: exit %d, want 2", code)
 	}
 }
+
+// NK-15: --secret-store writes ExternalSecrets for the web job's Vault template.
+func TestSecretStoreFlag(t *testing.T) {
+	var out, errb bytes.Buffer
+	if code := run([]string{"--secret-store", "vault", "../../testdata/web.json"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s", code, errb.String())
+	}
+	if !strings.Contains(errb.String(), "ClusterSecretStore vault") {
+		t.Error("the report speaks of the store")
+	}
+}

@@ -21,6 +21,8 @@
 //	update                   rolling update: max_parallel → maxSurge, min_healthy_time →
 //	                         minReadySeconds, healthy_deadline → progressDeadlineSeconds
 //	template, static         ConfigMap mounted where Nomad renders it (/local, /secrets)
+//	template reading Vault   by --secret-store, an ExternalSecret (ESO): env templates through
+//	(KV)                     envFrom, files mounted at the same path (NK-15)
 //	update with canary       by --canary rollout, an Argo Rollout: canary/count as setWeight, a
 //	                         pause (or min_healthy_time with auto_promote), auto_revert as
 //	                         progressDeadlineAbort (NK-14)
@@ -81,6 +83,9 @@ type Options struct {
 	Route string
 	// Gateway is the parent of the HTTPRoutes, "namespace/name" or "name".
 	Gateway string
+	// SecretStore is the ClusterSecretStore of the External Secrets Operator that Vault templates
+	// read from; empty leaves them reported (NK-15).
+	SecretStore string
 	// Canary is what a canary update becomes: "" reports it, "rollout" writes an Argo Rollout.
 	Canary string
 	// VolumeSizes is the storage request of a CSI volume's claim, by the job's volume name: the
@@ -99,6 +104,8 @@ type converter struct {
 	seen map[string]bool
 	// vols is how the current group's volumes are written (NK-13).
 	vols map[string]volPlan
+	// secretVols are the pod volumes of the current group's ExternalSecret files (NK-15).
+	secretVols yaml.List
 }
 
 func (c *converter) note(l Level, where, what, hint string) {
@@ -458,6 +465,7 @@ func (c *converter) service(g *nomad.TaskGroup, where string, s nomad.Service, p
 func (c *converter) podSpec(g *nomad.TaskGroup, where, name string, ports map[string]port, order []string) *yaml.Map {
 	var main, inits yaml.List
 	var configMaps yaml.List
+	c.secretVols = nil
 	for i := range g.Tasks {
 		t := &g.Tasks[i]
 		tw := fmt.Sprintf("%s, task %q", where, t.Name)
@@ -496,6 +504,7 @@ func (c *converter) podSpec(g *nomad.TaskGroup, where, name string, ports map[st
 	}
 	pod.Set("containers", main)
 	podVolumes := configMaps
+	podVolumes = append(podVolumes, c.secretVols...)
 	podVolumes = append(podVolumes, c.volumes(g, where, name)...)
 	if len(podVolumes) > 0 {
 		pod.Set("volumes", podVolumes)
@@ -540,6 +549,7 @@ func (c *converter) container(g *nomad.TaskGroup, t *nomad.Task, where, workload
 	}
 	var cports yaml.List
 	env := yaml.L()
+	var envFrom yaml.List
 	for _, l := range labels {
 		p, ok := ports[l]
 		if !ok || p.number == 0 {
@@ -589,10 +599,25 @@ func (c *converter) container(g *nomad.TaskGroup, t *nomad.Task, where, workload
 			c.note(NotTranslated, where, fmt.Sprintf("template from file %q to %q", tp.SourcePath, dest),
 				"put the file's content in a ConfigMap")
 		case strings.Contains(tp.EmbeddedTmpl, "{{"):
+			if strings.Contains(tp.EmbeddedTmpl, "secret ") && c.opts.SecretStore != "" {
+				if es, ok := c.externalSecret(g, where, workload, t.Name, tp); ok {
+					if es.env {
+						envFrom = append(envFrom, yaml.M("secretRef", yaml.M("name", es.name)))
+					} else {
+						vol := dnsName(es.name)
+						c.secretVols = append(c.secretVols, yaml.M("name", vol, "secret", yaml.M("secretName", es.name)))
+						mounts = append(mounts, yaml.M("name", vol,
+							"mountPath", "/"+strings.TrimPrefix(path.Clean(dest), "/"), "subPath", es.file, "readOnly", true))
+					}
+					break
+				}
+			}
 			hint := "render it at deploy time (Helm, Kustomize) or in an init container"
 			switch {
+			case strings.Contains(tp.EmbeddedTmpl, "secret ") && c.opts.SecretStore == "":
+				hint = "a Vault read: nomad2k8s --secret-store <ClusterSecretStore> writes an ExternalSecret for the External Secrets Operator, mounted at the same path"
 			case strings.Contains(tp.EmbeddedTmpl, "secret "):
-				hint = "a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the Secret, mounted at the same path"
+				hint = "a Vault read nomad2k8s cannot turn into an ExternalSecret: a dynamic secret (…/creds/…) needs ESO's VaultDynamicSecret generator; other template logic needs rewriting by hand"
 			case strings.Contains(tp.EmbeddedTmpl, "service ") || strings.Contains(tp.EmbeddedTmpl, "key "):
 				hint = "a Consul read: a Service DNS name for services, a ConfigMap for keys"
 			}
@@ -617,10 +642,18 @@ func (c *converter) container(g *nomad.TaskGroup, t *nomad.Task, where, workload
 	if len(env) > 0 {
 		ctr.Set("env", env)
 	}
+	if len(envFrom) > 0 {
+		ctr.Set("envFrom", envFrom)
+	}
 
 	if len(t.Vault) > 0 && string(t.Vault) != "null" {
-		c.note(NotTranslated, where, "vault stanza (a Vault token in the task)",
-			"External Secrets Operator or the Vault Agent Injector, with Kubernetes auth in Vault")
+		if c.opts.SecretStore != "" {
+			c.note(Approximated, where, "vault stanza: the task's Vault token is replaced by the ClusterSecretStore "+c.opts.SecretStore,
+				"the store authenticates to Vault (Kubernetes auth) with its own policy: give it the task's policies")
+		} else {
+			c.note(NotTranslated, where, "vault stanza (a Vault token in the task)",
+				"External Secrets Operator (nomad2k8s --secret-store) or the Vault Agent Injector, with Kubernetes auth in Vault")
+		}
 	}
 	if len(t.Artifacts) > 0 {
 		c.note(NotTranslated, where, "artifact downloads", "bake them into the image, or fetch them in an init container")

@@ -803,3 +803,105 @@ func TestWithoutTheFlagACanaryStaysReported(t *testing.T) {
 		t.Error("the report names the flag that writes a Rollout")
 	}
 }
+
+// NK-15: Vault templates become ExternalSecrets for the External Secrets Operator.
+const vaulted = `{"ID": "api", "TaskGroups": [{"Name": "web", "Tasks": [{"Name": "app", "Driver": "docker", "Config": {"image": "app:1"},
+  "Vault": {"Policies": ["app"]},
+  "Templates": [
+    {"EmbeddedTmpl": "{{ with secret \"secret/data/shop/api\" }}DB_USER={{ .Data.data.user }}\nDB_PASSWORD={{ .Data.data.password }}{{ end }}\n", "DestPath": "secrets/db.env", "Envvars": true},
+    {"EmbeddedTmpl": "{{ with secret \"kv/shop/tls\" }}{{ .Data.cert }}{{ end }}", "DestPath": "secrets/tls.crt"},
+    {"EmbeddedTmpl": "{{ with secret \"database/creds/app\" }}{{ .Data.password }}{{ end }}", "DestPath": "secrets/dyn"},
+    {"EmbeddedTmpl": "{{ range service \"db\" }}{{ .Address }}{{ end }}", "DestPath": "local/db.addr"}
+  ]}]}]}`
+
+func TestVaultTemplatesBecomeExternalSecrets(t *testing.T) {
+	r := convertWith(t, vaulted, Options{SecretStore: "vault"})
+
+	env := find(t, r, "ExternalSecret", "api-web-app-db-env")
+	if get(t, env, "apiVersion") != "external-secrets.io/v1" {
+		t.Error("external-secrets.io/v1")
+	}
+	if get(t, env, "spec.secretStoreRef.name") != "vault" || get(t, env, "spec.secretStoreRef.kind") != "ClusterSecretStore" {
+		t.Error("the store given")
+	}
+	if get(t, env, "spec.target.name") != "api-web-app-db-env" {
+		t.Error("the Secret it creates")
+	}
+	data := get(t, env, "spec.target.template.data").(*yaml.Map)
+	if v, _ := data.Get("DB_USER"); v != "{{ .user }}" {
+		t.Errorf("DB_USER = %v", v)
+	}
+	if v, _ := data.Get("DB_PASSWORD"); v != "{{ .password }}" {
+		t.Errorf("DB_PASSWORD = %v", v)
+	}
+	// KV v2: secret/data/shop/api is key shop/api in a store on the secret mount.
+	if get(t, env, "spec.data.0.remoteRef.key") != "shop/api" || get(t, env, "spec.data.0.remoteRef.property") != "user" {
+		t.Error("the first value: shop/api, property user")
+	}
+	if get(t, env, "spec.data.0.secretKey") != "user" {
+		t.Error("secretKey is what the template names")
+	}
+	if !noteAbout(r, Approximated, "secret/data/shop/api", "shop/api") {
+		t.Error("the KV v2 path rewrite is an assumption about the store: reported")
+	}
+
+	// The env template is loaded as env; the file template mounted where Nomad wrote it.
+	d := find(t, r, "Deployment", "api-web")
+	if get(t, d, "spec.template.spec.containers.0.envFrom.0.secretRef.name") != "api-web-app-db-env" {
+		t.Error("env = true: envFrom the Secret")
+	}
+	tls := find(t, r, "ExternalSecret", "api-web-app-tls-crt")
+	tdata := get(t, tls, "spec.target.template.data").(*yaml.Map)
+	if v, _ := tdata.Get("tls.crt"); v != "{{ .cert }}" {
+		t.Errorf("tls.crt = %v", v)
+	}
+	if get(t, tls, "spec.data.0.remoteRef.key") != "kv/shop/tls" {
+		t.Error("KV v1: the path as written")
+	}
+	mounted := false
+	for _, m := range get(t, d, "spec.template.spec.containers.0.volumeMounts").(yaml.List) {
+		if p, _ := m.(*yaml.Map).Get("mountPath"); p == "/secrets/tls.crt" {
+			mounted = true
+		}
+	}
+	if !mounted {
+		t.Error("the file at /secrets/tls.crt")
+	}
+	vols := get(t, d, "spec.template.spec.volumes").(yaml.List)
+	secretVol := false
+	for _, v := range vols {
+		if s, ok := v.(*yaml.Map).Get("secret"); ok {
+			n, _ := s.(*yaml.Map).Get("secretName")
+			secretVol = n == "api-web-app-tls-crt"
+		}
+	}
+	if !secretVol {
+		t.Error("the pod mounts the Secret")
+	}
+
+	// What an ExternalSecret cannot be stays reported.
+	if !noteAbout(r, NotTranslated, "secrets/dyn", "VaultDynamicSecret") {
+		t.Error("a dynamic secret needs ESO's generator: reported")
+	}
+	if !noteAbout(r, NotTranslated, "local/db.addr") {
+		t.Error("a Consul template is still reported")
+	}
+	if !noteAbout(r, Approximated, "vault", "ClusterSecretStore") {
+		t.Error("the task's Vault token is replaced by the store's own auth: said")
+	}
+	if noteAbout(r, NotTranslated, "secrets/db.env") || noteAbout(r, NotTranslated, "vault stanza") {
+		t.Error("translated templates and the vault stanza are not reported as untranslated")
+	}
+}
+
+func TestWithoutAStoreVaultTemplatesStayReported(t *testing.T) {
+	r := convertJSON(t, vaulted)
+	for _, o := range r.Objects {
+		if k, _ := o.Get("kind"); k == "ExternalSecret" {
+			t.Fatal("no store given: no ExternalSecret")
+		}
+	}
+	if !noteAbout(r, NotTranslated, "secrets/db.env", "--secret-store") {
+		t.Error("the report names the flag")
+	}
+}

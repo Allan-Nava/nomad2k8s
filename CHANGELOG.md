@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Vault templates as ExternalSecrets** (NK-15). With `--secret-store NAME`, a template that
+  reads Vault KV becomes an ExternalSecret for the External Secrets Operator on that
+  ClusterSecretStore: the values it reads are `spec.data`, its text is `target.template`, an env
+  template loads through `envFrom` and a file is mounted where Nomad wrote it. Dynamic secrets and
+  other template logic stay in the report.
+
 - **A canary as an Argo Rollout** (NK-14). With `--canary rollout`, a job with canary updates is
   an Argo Rollout instead of a Deployment: a `setWeight` step at the canaries' share of the
   count, then a pause (indefinite for a manual promotion, `min_healthy_time` with

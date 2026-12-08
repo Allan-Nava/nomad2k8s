@@ -82,8 +82,8 @@
     Rollouts instead; Flagger is the other way
 
 <span class="bad">[not translated]</span> group "api", task "api": template "secrets/db.env" is rendered by consul-template
-  → a Vault read: External Secrets Operator (or the Vault Agent Injector) creates the
-    Secret, mounted at the same path
+  → a Vault read: nomad2k8s --secret-store &lt;ClusterSecretStore&gt; writes an
+    ExternalSecret for the External Secrets Operator, mounted at the same path
 
 <span class="warn">[approximated]</span> group "api", task "api": cpu = 500 MHz as 500m
   → Nomad counts MHz, Kubernetes cores: this assumes 1000 MHz is one core. Nomad CPU
@@ -132,7 +132,8 @@
           <tr><td><code>update</code></td><td>rolling update, <code>minReadySeconds</code>, <code>progressDeadlineSeconds</code></td><td><code>canary</code>, <code>auto_revert</code>: reported, unless <code>--canary rollout</code></td></tr>
           <tr><td><code>canary</code> with <code>--canary rollout</code></td><td>an Argo Rollout: <code>setWeight</code> canary/count, then a pause</td><td><code>auto_revert</code> → <code>progressDeadlineAbort</code>; needs Argo Rollouts</td></tr>
           <tr><td>static <code>template</code></td><td>a ConfigMap at the same path</td><td>no restart on change: reported</td></tr>
-          <tr><td>Vault or Consul <code>template</code>, <code>vault</code></td><td>—</td><td>reported, with External Secrets</td></tr>
+          <tr><td>Vault KV <code>template</code> with <code>--secret-store</code></td><td>an ExternalSecret (External Secrets Operator)</td><td>env templates through <code>envFrom</code>, files mounted at the same path</td></tr>
+          <tr><td>dynamic secrets, Consul reads, other template logic</td><td>—</td><td>reported</td></tr>
           <tr><td><code>constraint</code> on <code>${attr.kernel.name}</code>, <code>${attr.cpu.arch}</code></td><td><code>nodeSelector</code> on <code>kubernetes.io/os</code>, <code>kubernetes.io/arch</code></td><td>exact</td></tr>
           <tr><td><code>constraint</code> on <code>${node.class}</code>, <code>${meta.*}</code></td><td><code>nodeSelector</code> on a node label</td><td>the label must be put on the nodes: reported</td></tr>
           <tr><td><code>spread</code>, several <code>datacenters</code></td><td><code>topologySpreadConstraints</code> on zone, hostname or a node label, <code>ScheduleAnyway</code></td><td>datacenters as zones and target percentages: approximated</td></tr>
@@ -144,7 +145,7 @@
         </tbody>
       </table>
     </div>
-    <p>Several of the "reported" rows are planned as manifests in the next versions: ExternalSecrets for Vault templates, many jobs at once. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
+    <p>Several of the "reported" rows are planned next: many jobs at once. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
   </section>
 
   <section aria-labelledby="start">
@@ -199,6 +200,7 @@ nomad2k8s --strict job.json                # exit 3 if anything was not translat
 
 nomad2k8s --volume-size data=20Gi job.json                    # the size of a CSI volume's claim
 nomad2k8s --canary rollout job.json                           # a canary job as an Argo Rollout
+nomad2k8s --secret-store vault job.json                       # Vault templates as ExternalSecrets
 nomad2k8s --ingress-class traefik job.json                    # Traefik routers as Ingresses
 nomad2k8s --route httproute --gateway infra/public job.json   # …or as Gateway API HTTPRoutes</code></pre>
     <p>Exit status: 0 converted, 1 the job could not be read or written, 2 usage error, 3 with <code>--strict</code> when the report has untranslated fields.</p>
