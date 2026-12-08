@@ -63,13 +63,14 @@ tar xzf "nomad2k8s_${VERSION}_linux_amd64.tar.gz" nomad2k8s && sudo mv nomad2k8s
 ```
 
 Every release also carries an SBOM per archive and a [cosign](https://docs.sigstore.dev/)
-signature of `checksums.txt`, made without a key through GitHub's OIDC. To check that the
-checksums are the ones this repository's release workflow produced:
+signature of `checksums.txt` (`checksums.txt.sigstore.json`, the bundle cosign 3 writes), made
+without a key through GitHub's OIDC. To check that the checksums are the ones this repository's
+release workflow produced (cosign 2.4 or later), then the archive against them:
 
 ```bash
 cosign verify-blob checksums.txt \
-  --certificate checksums.txt.pem --signature checksums.txt.sig \
-  --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/' \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

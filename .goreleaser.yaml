@@ -63,14 +63,16 @@ sboms:
   - id: archive
     artifacts: archive
 
+# cosign 3 (from sigstore/cosign-installer v4) writes one bundle, certificate and signature
+# together, and refuses sign-blob without --bundle: checksums.txt.sigstore.json, not .sig + .pem.
+# The first v0.2.0 run failed on exactly that, before publishing anything.
 signs:
   - id: checksum
     cmd: cosign
-    certificate: "${artifact}.pem"
+    signature: "${artifact}.sigstore.json"
     args:
       - sign-blob
-      - "--output-certificate=${certificate}"
-      - "--output-signature=${signature}"
+      - "--bundle=${signature}"
       - "${artifact}"
       - "--yes"
     artifacts: checksum
@@ -79,7 +81,7 @@ signs:
 docker_signs:
   - id: images
     cmd: cosign
-    args: ["sign", "--yes", "${artifact}"]
+    args: ["sign", "--yes", "${artifact}@${digest}"]
     artifacts: manifests
     output: true
 

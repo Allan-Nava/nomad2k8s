@@ -162,10 +162,10 @@ curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION
 curl -sSLO "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${VERSION}/checksums.txt"
 sha256sum --ignore-missing -c checksums.txt
 tar xzf "nomad2k8s_${VERSION}_linux_amd64.tar.gz" nomad2k8s &amp;&amp; sudo mv nomad2k8s /usr/local/bin/</code></pre>
-    <p>Every release carries an SBOM per archive and a <a href="https://docs.sigstore.dev/">cosign</a> signature of <code>checksums.txt</code>, keyless through GitHub's OIDC:</p>
+    <p>Every release carries an SBOM per archive and a <a href="https://docs.sigstore.dev/">cosign</a> signature of <code>checksums.txt</code> (the bundle <code>checksums.txt.sigstore.json</code>), keyless through GitHub's OIDC:</p>
 <pre tabindex="0"><code>cosign verify-blob checksums.txt \
-  --certificate checksums.txt.pem --signature checksums.txt.sig \
-  --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/' \
+  --bundle checksums.txt.sigstore.json \
+  --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/\.github/workflows/release\.yml@refs/tags/v' \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com</code></pre>
 
     <h3>Docker</h3>

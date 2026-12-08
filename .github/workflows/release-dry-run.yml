@@ -1,0 +1,40 @@
+# The release without publishing: GoReleaser in snapshot mode, with the same cosign, signing
+# checksums.txt keyless for real. release.yml runs only on a tag, so a broken signing step was
+# found twice at tag time (v0.1.0: an action version that does not exist; v0.2.0's first run:
+# cosign 3 refusing sign-blob without --bundle). This finds it when the release config changes.
+# The images are left out (--skip=docker): their build is checked by ci.yml's docker job.
+name: Release dry run
+
+on:
+  push:
+    branches: [main]
+    paths: [.goreleaser.yaml, .github/workflows/release.yml, .github/workflows/release-dry-run.yml, Dockerfile.release]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write   # keyless signing
+
+jobs:
+  snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: anchore/sbom-action/download-syft@v0
+      - uses: sigstore/cosign-installer@v4.1.4
+      - uses: goreleaser/goreleaser-action@v7
+        with:
+          version: "~> v2"
+          args: release --snapshot --clean --skip=docker
+      - name: The signature verifies
+        run: |
+          cd dist
+          ls -l checksums.txt*
+          cosign verify-blob checksums.txt --bundle checksums.txt.sigstore.json \
+            --certificate-identity-regexp '^https://github.com/Allan-Nava/nomad2k8s/' \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com

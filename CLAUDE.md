@@ -47,7 +47,8 @@ A changed mapping or flag changes `docs/index.html` too (its table and its examp
 ## Releases and the image
 
 - A release is a tag `vX.Y.Z`; `release.yml` runs GoReleaser (`.goreleaser.yaml`): archives,
-  checksums signed with cosign (keyless), an SBOM per archive, the image
+  checksums signed with cosign (keyless, one `.sigstore.json` bundle: cosign 3 refuses
+  `sign-blob` without `--bundle`), an SBOM per archive, the image
   `ghcr.io/allan-nava/nomad2k8s:X.Y.Z` from `Dockerfile.release` (signed), and the Homebrew cask
   (skipped without the `HOMEBREW_TAP_TOKEN` secret). It then runs the published image on
   `testdata/*.json` and diffs against the golden files.
