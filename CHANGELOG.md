@@ -8,6 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Many jobs at once, or a whole cluster** (NK-16). Several files and directories convert in
+  one run, with one report — a summary table, then a section per job — and `-o DIR/<job>/`.
+  `--from-nomad` reads every job of the cluster at `NOMAD_ADDR` through its HTTP API, in every
+  namespace, with the token from `NOMAD_TOKEN` only. A job that cannot be read is named and the
+  others still convert.
+
 - **Vault templates as ExternalSecrets** (NK-15). With `--secret-store NAME`, a template that
   reads Vault KV becomes an ExternalSecret for the External Secrets Operator on that
   ClusterSecretStore: the values it reads are `spec.data`, its text is `target.template`, an env

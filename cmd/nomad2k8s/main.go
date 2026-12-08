@@ -3,12 +3,18 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"time"
 
 	"github.com/Allan-Nava/nomad2k8s/internal/convert"
 	"github.com/Allan-Nava/nomad2k8s/internal/nomad"
@@ -23,16 +29,28 @@ var stdin io.Reader = os.Stdin
 const usage = `nomad2k8s — turn a Nomad job into Kubernetes manifests, and say what did not translate.
 
 Usage:
-  nomad2k8s [flags] <job.json | ->
+  nomad2k8s [flags] <job.json | ->              one job
+  nomad2k8s [flags] <job.json | dir>...         several jobs: files, and the *.json of directories
+  nomad2k8s [flags] --from-nomad                every job of a cluster (NOMAD_ADDR, NOMAD_TOKEN)
 
 The input is the job as JSON, the form the Nomad API uses:
   nomad job run -output job.nomad.hcl > job.json     # from the HCL file, without submitting it
   nomad job inspect <job-id> > job.json              # from a running cluster
 
 Flags:
-  -o DIR           write one file per object into DIR (default: all manifests to stdout)
+  -o DIR           write one file per object into DIR (default: all manifests to stdout);
+                   with several jobs, into DIR/<job>/
+  --report FORMAT  the report on stderr: text (default) or markdown; with several jobs, a
+                   summary first, then a section per job
   --report FORMAT  the report on stderr: text (default) or markdown
   --strict         exit 3 when something was not translated (the manifests are still written)
+
+A cluster:
+  --from-nomad           read every job of the cluster at NOMAD_ADDR, in every namespace,
+                         through the HTTP API (children of periodic jobs skipped)
+  --nomad-addr URL       the same, with the address given here
+  The token is read from NOMAD_TOKEN only: never a flag, which would land in shell history
+  and CI logs. It needs read access to the jobs (namespace:read-job).
 
 Updates:
   --canary rollout       a job with canary updates becomes an Argo Rollout instead of a
@@ -57,7 +75,8 @@ The manifests are a starting point, not a migration: read the report. A canary, 
 template or a placement constraint has no Kubernetes equivalent that can be written for you,
 and a manifest that applies cleanly without it behaves differently.
 
-Exit status: 0 converted, 1 the job could not be read or written, 2 usage error,
+Exit status: 0 converted, 1 a job could not be read or written (the others are still
+converted), 2 usage error,
 3 with --strict when the report has untranslated fields.
 `
 
@@ -74,6 +93,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	gateway := fs.String("gateway", "", "")
 	canary := fs.String("canary", "", "")
 	secretStore := fs.String("secret-store", "", "")
+	nomadAddr := fs.String("nomad-addr", "", "")
+	fromNomad := fs.Bool("from-nomad", false, "")
 	sizes := sizeFlag{}
 	fs.Var(sizes, "volume-size", "")
 	showVersion := fs.Bool("version", false, "")
@@ -91,10 +112,6 @@ func run(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintln(stdout, "nomad2k8s", version)
 		return 0
 	}
-	if fs.NArg() != 1 {
-		fmt.Fprintf(stderr, "nomad2k8s takes one job file (or - for stdin), got %d\n\n%s", fs.NArg(), usage)
-		return 2
-	}
 	if *canary != "" && *canary != "rollout" {
 		fmt.Fprintf(stderr, "--canary must be rollout, got %q\n", *canary)
 		return 2
@@ -108,42 +125,92 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 
-	in := stdin
-	if name := fs.Arg(0); name != "-" {
-		f, err := os.Open(name)
-		if err != nil {
+	// The jobs: one file or stdin (the original form), several files and directories, or a
+	// Nomad cluster (NK-16).
+	var jobs []loaded
+	single := false
+	switch {
+	case *nomadAddr != "" || *fromNomad:
+		if fs.NArg() > 0 {
+			fmt.Fprintf(stderr, "read jobs from a cluster or from files, not both\n\n%s", usage)
+			return 2
+		}
+		addr := *nomadAddr
+		if addr == "" {
+			addr = os.Getenv("NOMAD_ADDR")
+		}
+		if addr == "" {
+			fmt.Fprintf(stderr, "--from-nomad needs NOMAD_ADDR (or --nomad-addr)\n")
+			return 2
+		}
+		var err error
+		if jobs, err = fromCluster(addr, os.Getenv("NOMAD_TOKEN")); err != nil {
 			fmt.Fprintf(stderr, "nomad2k8s: %v\n", err)
 			return 1
 		}
-		defer f.Close()
-		in = f
+	case fs.NArg() == 0:
+		fmt.Fprintf(stderr, "nomad2k8s needs a job file, a directory, - for stdin, or --from-nomad\n\n%s", usage)
+		return 2
+	case fs.NArg() == 1 && fs.Arg(0) == "-":
+		single = true
+		jobs = []loaded{load("stdin", stdin)}
+	default:
+		var err error
+		if jobs, single, err = fromPaths(fs.Args()); err != nil {
+			fmt.Fprintf(stderr, "nomad2k8s: %v\n", err)
+			return 2
+		}
 	}
-	job, err := nomad.Parse(in)
-	if err != nil {
-		fmt.Fprintf(stderr, "nomad2k8s: %v\n", err)
+	if single && jobs[0].err != nil {
+		fmt.Fprintf(stderr, "nomad2k8s: %v\n", jobs[0].err)
 		return 1
 	}
-	res := convert.ConvertWith(job, convert.Options{IngressClass: *ingressClass, Route: *route, Gateway: *gateway,
-		VolumeSizes: sizes, Canary: *canary, SecretStore: *secretStore})
 
-	if *outDir == "" {
-		fmt.Fprint(stdout, yaml.EmitAll(res.Objects))
-	} else if err := writeFiles(*outDir, res.Objects); err != nil {
-		fmt.Fprintf(stderr, "nomad2k8s: %v\n", err)
-		return 1
-	}
-
-	if *report == "markdown" {
-		fmt.Fprint(stderr, markdown(job, res))
-	} else {
-		fmt.Fprint(stderr, text(res))
-	}
-	if *strict {
-		for _, n := range res.Notes {
-			if n.Level == convert.NotTranslated {
-				return 3
+	opts := convert.Options{IngressClass: *ingressClass, Route: *route, Gateway: *gateway,
+		VolumeSizes: sizes, Canary: *canary, SecretStore: *secretStore}
+	var docs []*yaml.Map
+	failed, untranslated := false, false
+	for i := range jobs {
+		j := &jobs[i]
+		if j.err != nil {
+			failed = true
+			continue
+		}
+		j.res = convert.ConvertWith(j.job, opts)
+		docs = append(docs, j.res.Objects...)
+		if count(j.res, convert.NotTranslated) > 0 {
+			untranslated = true
+		}
+		if *outDir != "" {
+			dir := *outDir
+			if !single {
+				dir = filepath.Join(*outDir, dirName(j.job.Name))
+			}
+			if err := writeFiles(dir, j.res.Objects); err != nil {
+				fmt.Fprintf(stderr, "nomad2k8s: %v\n", err)
+				return 1
 			}
 		}
+	}
+	if *outDir == "" {
+		fmt.Fprint(stdout, yaml.EmitAll(docs))
+	}
+
+	switch {
+	case single && *report == "markdown":
+		fmt.Fprint(stderr, markdown(jobs[0].job, jobs[0].res))
+	case single:
+		fmt.Fprint(stderr, text(jobs[0].res))
+	case *report == "markdown":
+		fmt.Fprint(stderr, markdownMany(jobs))
+	default:
+		fmt.Fprint(stderr, textMany(jobs))
+	}
+	switch {
+	case failed:
+		return 1
+	case *strict && untranslated:
+		return 3
 	}
 	return 0
 }
@@ -211,6 +278,59 @@ func markdown(job *nomad.Job, res convert.Result) string {
 	return b.String()
 }
 
+// textMany is the report of several jobs: a summary line, then each job's report.
+func textMany(jobs []loaded) string {
+	var b strings.Builder
+	objs, nt, ap := totals(jobs)
+	fmt.Fprintf(&b, "%d jobs: %d objects written; %d fields not translated, %d approximated\n", len(jobs), objs, nt, ap)
+	for _, j := range jobs {
+		if j.err != nil {
+			fmt.Fprintf(&b, "\n== %s: not converted: %v\n", j.source, j.err)
+			continue
+		}
+		fmt.Fprintf(&b, "\n== job %q (%s)\n", j.job.Name, j.source)
+		b.WriteString(text(j.res))
+	}
+	return b.String()
+}
+
+// markdownMany is one document: a summary table, then a section per job.
+func markdownMany(jobs []loaded) string {
+	var b strings.Builder
+	objs, nt, ap := totals(jobs)
+	fmt.Fprintf(&b, "# nomad2k8s report: %d jobs\n\n%d objects written; **%d fields not translated**, %d approximated.\n\n",
+		len(jobs), objs, nt, ap)
+	b.WriteString("| Job | Source | Objects | Not translated | Approximated |\n|---|---|---|---|---|\n")
+	for _, j := range jobs {
+		if j.err != nil {
+			fmt.Fprintf(&b, "| — | %s | not converted: %s | | |\n", cell(j.source), cell(j.err.Error()))
+			continue
+		}
+		fmt.Fprintf(&b, "| `%s` | %s | %d | %d | %d |\n", j.job.Name, cell(j.source), len(j.res.Objects),
+			count(j.res, convert.NotTranslated), count(j.res, convert.Approximated))
+	}
+	for _, j := range jobs {
+		if j.err != nil {
+			continue
+		}
+		body := markdown(j.job, j.res)
+		body = body[strings.Index(body, "\n\n")+2:] // the job's own title becomes the section
+		fmt.Fprintf(&b, "\n## `%s`\n\n%s", j.job.Name, body)
+	}
+	return b.String()
+}
+
+func totals(jobs []loaded) (objs, nt, ap int) {
+	for _, j := range jobs {
+		if j.err == nil {
+			objs += len(j.res.Objects)
+			nt += count(j.res, convert.NotTranslated)
+			ap += count(j.res, convert.Approximated)
+		}
+	}
+	return
+}
+
 func cell(s string) string { return strings.ReplaceAll(s, "|", `\|`) }
 
 func count(res convert.Result, l convert.Level) int {
@@ -221,4 +341,129 @@ func count(res convert.Result, l convert.Level) int {
 		}
 	}
 	return n
+}
+
+// loaded is one job read from a source, with its conversion.
+type loaded struct {
+	source string
+	job    *nomad.Job
+	err    error
+	res    convert.Result
+}
+
+func load(source string, r io.Reader) loaded {
+	job, err := nomad.Parse(r)
+	if err != nil {
+		return loaded{source: source, err: err}
+	}
+	return loaded{source: source, job: job}
+}
+
+// fromPaths reads files and directories (their *.json, in name order). single is true for
+// exactly one file, the original form whose output does not change.
+func fromPaths(paths []string) ([]loaded, bool, error) {
+	var files []string
+	dirs := false
+	for _, p := range paths {
+		if p == "-" {
+			return nil, false, fmt.Errorf("- (stdin) reads one job: it cannot be mixed with files")
+		}
+		info, err := os.Stat(p)
+		if err != nil {
+			files = append(files, p) // reported per job, so the others still convert
+			continue
+		}
+		if !info.IsDir() {
+			files = append(files, p)
+			continue
+		}
+		dirs = true
+		matches, _ := filepath.Glob(filepath.Join(p, "*.json"))
+		sort.Strings(matches)
+		files = append(files, matches...)
+	}
+	if len(files) == 0 {
+		return nil, false, fmt.Errorf("no *.json job in %s", strings.Join(paths, ", "))
+	}
+	var out []loaded
+	for _, f := range files {
+		fh, err := os.Open(f)
+		if err != nil {
+			out = append(out, loaded{source: f, err: err})
+			continue
+		}
+		out = append(out, load(f, fh))
+		fh.Close()
+	}
+	return out, len(paths) == 1 && !dirs, nil
+}
+
+// fromCluster reads every job of a Nomad cluster through its HTTP API, in every namespace. The
+// token comes only from NOMAD_TOKEN, never from a flag: a flag lands in shell history and CI
+// logs. Children of periodic and parameterized jobs (ParentID set) are instances, not jobs.
+func fromCluster(addr, token string) ([]loaded, error) {
+	client := &http.Client{Timeout: 30 * time.Second}
+	get := func(p string, q url.Values) ([]byte, error) {
+		u := strings.TrimRight(addr, "/") + p
+		if len(q) > 0 {
+			u += "?" + q.Encode()
+		}
+		req, err := http.NewRequest(http.MethodGet, u, nil)
+		if err != nil {
+			return nil, err
+		}
+		if token != "" {
+			req.Header.Set("X-Nomad-Token", token)
+		}
+		res, err := client.Do(req)
+		if err != nil {
+			return nil, fmt.Errorf("GET %s: %w", p, err)
+		}
+		defer res.Body.Close()
+		body, err := io.ReadAll(io.LimitReader(res.Body, 16<<20))
+		if err != nil {
+			return nil, err
+		}
+		if res.StatusCode != http.StatusOK {
+			return nil, fmt.Errorf("GET %s: HTTP %d: %s", p, res.StatusCode, strings.TrimSpace(string(body)))
+		}
+		return body, nil
+	}
+	list, err := get("/v1/jobs", url.Values{"namespace": {"*"}})
+	if err != nil {
+		return nil, err
+	}
+	var stubs []struct{ ID, Namespace, ParentID string }
+	if err := json.Unmarshal(list, &stubs); err != nil {
+		return nil, fmt.Errorf("reading the job list: %w", err)
+	}
+	var out []loaded
+	for _, s := range stubs {
+		if s.ParentID != "" {
+			continue
+		}
+		src := s.Namespace + "/" + s.ID
+		body, err := get("/v1/job/"+url.PathEscape(s.ID), url.Values{"namespace": {s.Namespace}})
+		if err != nil {
+			out = append(out, loaded{source: src, err: err})
+			continue
+		}
+		out = append(out, load(src, bytes.NewReader(body)))
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("no job in the cluster at %s", addr)
+	}
+	return out, nil
+}
+
+func dirName(job string) string {
+	var b strings.Builder
+	for _, r := range strings.ToLower(job) {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+			b.WriteRune(r)
+		} else {
+			b.WriteRune('-')
+		}
+	}
+	return b.String()
 }

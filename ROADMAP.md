@@ -4,7 +4,7 @@
 
 > This page is **generated** from [BACKLOG.md](BACKLOG.md), the single source of truth for planned work. Regenerate it with `npx backlogsync roadmap` after editing the backlog — CI fails when the two disagree.
 
-**18 items · 16 shipped · 2 open · 3 milestones.**
+**18 items · 17 shipped · 1 open · 3 milestones.**
 
 ## At a glance
 
@@ -12,7 +12,7 @@
 |---|---|---|---|---|
 | **v0.1.0 — A job in, manifests and a report out** | shipped | `##########` 100% | 0 | 8 |
 | **v0.2.0 — Write the common fixes, not only report them** | shipped | `##########` 100% | 0 | 6 |
-| **v0.3.0 — For a real migration** | next | `#####.....` 50% | 2 | 2 |
+| **v0.3.0 — For a real migration** | next | `########..` 75% | 1 | 3 |
 
 ## v0.1.0 — A job in, manifests and a report out
 
@@ -38,5 +38,5 @@
 
 - [x] **NK-14** — Canary as an Argo Rollout · med · M · convert, cli · `main`
 - [x] **NK-15** — Vault templates as ExternalSecrets · med · M · convert, cli · `main`
-- [ ] **NK-16** — Many jobs at once · low · M · cli
+- [x] **NK-16** — Many jobs at once · low · M · cli · `main`
 - [ ] **NK-17** — Write-up · med · S · docs

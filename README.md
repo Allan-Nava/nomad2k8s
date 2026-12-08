@@ -125,6 +125,10 @@ nomad2k8s -o k8s/ job.json                # one file per object
 nomad2k8s --report markdown job.json 2> report.md
 nomad2k8s --strict job.json               # exit 3 if anything was not translated
 
+nomad2k8s nomad/ other.json               # several jobs: files and the *.json of directories
+nomad2k8s --report markdown -o k8s/ nomad/ 2> report.md   # one summary, a section per job, k8s/<job>/
+NOMAD_ADDR=https://nomad:4646 NOMAD_TOKEN=… nomad2k8s --from-nomad -o k8s/   # every job of a cluster
+
 nomad2k8s --volume-size data=20Gi --volume-size backups=200Gi job.json   # the size of CSI claims
 nomad2k8s --canary rollout job.json                             # a canary job as an Argo Rollout
 nomad2k8s --secret-store vault job.json                         # Vault templates as ExternalSecrets
@@ -132,8 +136,15 @@ nomad2k8s --ingress-class traefik job.json                      # Traefik router
 nomad2k8s --route httproute --gateway infra/public job.json     # …or as Gateway API HTTPRoutes
 ```
 
-Exit status: 0 converted, 1 the job could not be read or written, 2 usage error, 3 with
-`--strict` when the report has untranslated fields.
+With several jobs the report starts with a summary (each job, its source, how many objects,
+how many fields not translated or approximated), then a section per job; `-o` writes each job
+into its own directory. `--from-nomad` reads every job of a cluster through its HTTP API, in
+every namespace, skipping the instances of periodic and parameterized jobs; the token is read
+from `NOMAD_TOKEN` only — a flag would land in shell history and CI logs — and needs
+`read-job` on the namespaces.
+
+Exit status: 0 converted, 1 a job could not be read or written (the others are still
+converted), 2 usage error, 3 with `--strict` when the report has untranslated fields.
 
 ## In CI
 
@@ -147,12 +158,11 @@ takes the binary from the release on a small image:
 nomad2k8s:
   image: alpine:3.22
   variables:
-    NOMAD2K8S_VERSION: "0.2.0"
+    NOMAD2K8S_VERSION: "0.3.0"   # a directory as input needs 0.3.0
   before_script:
     - wget -qO- "https://github.com/Allan-Nava/nomad2k8s/releases/download/v${NOMAD2K8S_VERSION}/nomad2k8s_${NOMAD2K8S_VERSION}_linux_amd64.tar.gz" | tar xz -C /usr/local/bin nomad2k8s
   script:
-    - mkdir -p k8s
-    - for job in nomad/*.json; do nomad2k8s -o "k8s/$(basename "$job" .json)" --report markdown "$job" 2>> report.md; done
+    - nomad2k8s -o k8s/ --report markdown nomad/ 2> report.md
   artifacts:
     paths: [k8s/, report.md]
     expose_as: nomad2k8s report
@@ -163,14 +173,12 @@ nomad2k8s:
 ```yaml
 - name: Convert the Nomad jobs
   run: |
-    mkdir -p k8s
-    for job in nomad/*.json; do
-      docker run --rm -i ghcr.io/allan-nava/nomad2k8s:0.2.0 --report markdown - \
-        < "$job" > "k8s/$(basename "$job" .json).yaml" 2>> "$GITHUB_STEP_SUMMARY"
-    done
+    docker run --rm -v "$PWD:/work" -w /work --user "$(id -u):$(id -g)" \
+      ghcr.io/allan-nava/nomad2k8s:0.3.0 -o k8s/ --report markdown nomad/ 2>> "$GITHUB_STEP_SUMMARY"
 ```
 
-The markdown report lands in the job summary. Add `--strict` to fail the job (exit 3) when
+The markdown report — a summary table, then a section per job — lands in the job summary.
+(Passing a directory needs 0.3.0; with 0.2.0, convert one file at a time.) Add `--strict` to fail the job (exit 3) when
 anything was not translated.
 
 ## What becomes what

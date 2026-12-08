@@ -115,7 +115,12 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   rewrite (`secret/data/x` → `x`), the store's auth in place of the task's `vault` token, ESO's
   hourly refresh. Dynamic secrets (`…/creds/…`) and templates with other logic stay reported.
   Tested, not kubeconform-validated (a CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
-- [ ] **NK-16 — Many jobs at once**: a directory of jobs, or all jobs from a Nomad address
-  (`nomad job inspect` for each), with one report. <!-- nk: prio=low size=M labels=cli -->
+- [x] **NK-16 — Many jobs at once**: a directory of jobs, or all jobs from a Nomad address
+  (`nomad job inspect` for each), with one report. Done: several files and directories (their
+  `*.json`, in name order); `--from-nomad` (NOMAD_ADDR) or `--nomad-addr` reads every job of a
+  cluster through `/v1/jobs?namespace=*` and `/v1/job/<id>`, skipping periodic and parameterized
+  children, with the token from NOMAD_TOKEN only; one report — a summary table, then a section
+  per job — and `-o DIR/<job>/`. A job that cannot be read is named and the others still convert
+  (exit 1). One file keeps the original output, byte for byte. <!-- nk: prio=low size=M labels=cli ver=main -->
 - [ ] **NK-17 — Write-up**: "Nomad to Kubernetes: what maps and what doesn't", on
   allan-nava.github.io, from the mapping and the report. <!-- nk: prio=med size=S labels=docs -->
