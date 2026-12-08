@@ -71,8 +71,14 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   zone, `kubernetes.io/hostname` or the node label; several datacenters add the zone spread;
   datacenters as zones, labels to put on nodes and target percentages are approximated notes;
   other attributes are reported; a system job gets none. <!-- nk: prio=low size=S labels=convert ver=main -->
-- [ ] **NK-12 — Scaling to an HPA**: a group's scaling block with CPU or memory targets as a
-  HorizontalPodAutoscaler; other policies reported. <!-- nk: prio=low size=S labels=convert -->
+- [x] **NK-12 — Scaling to an HPA**: a group's scaling block with CPU or memory targets as a
+  HorizontalPodAutoscaler; other policies reported. Done: nomad-apm checks on average (or max,
+  approximated) CPU or memory with a target-value strategy become `autoscaling/v2` Resource
+  metrics at the same utilization, since the request is Nomad's allocation; min/max carried,
+  `cooldown` as a scale-down stabilization window (approximated). The policy is read in both
+  JSON shapes HCL blocks take. Other sources are reported with KEDA or prometheus-adapter; a
+  disabled block, a block with no usable check, or scaling on a batch or system job writes no
+  HPA and says so. <!-- nk: prio=low size=S labels=convert ver=main -->
 - [ ] **NK-13 — CSI volumes to claims**: a csi group volume as a PersistentVolumeClaim and its
   volumeMount; a service with one becomes a StatefulSet. <!-- nk: prio=med size=M labels=convert -->
 

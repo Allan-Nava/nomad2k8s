@@ -8,6 +8,11 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 
+- **Scaling becomes a HorizontalPodAutoscaler** (NK-12). A group's scaling block with nomad-apm
+  checks on CPU or memory and a target-value strategy is an `autoscaling/v2` HPA with the same
+  utilization targets, `min` and `max`, and `cooldown` as a scale-down stabilization window.
+  Checks on other sources are reported with KEDA or prometheus-adapter.
+
 - **Spreads and datacenters become topology spread constraints** (NK-11). A `spread` on the
   datacenter, a hostname, a node class or a meta value is a `topologySpreadConstraint` with
   `maxSkew: 1` and `whenUnsatisfiable: ScheduleAnyway` on the zone, `kubernetes.io/hostname` or a

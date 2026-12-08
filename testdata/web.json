@@ -142,7 +142,34 @@
               "MemoryMB": 64
             }
           }
-        ]
+        ],
+        "Scaling": {
+          "Enabled": true,
+          "Min": 3,
+          "Max": 12,
+          "Policy": {
+            "cooldown": "3m",
+            "check": [
+              {
+                "cpu": [
+                  {
+                    "source": "nomad-apm",
+                    "query": "avg_cpu",
+                    "strategy": [
+                      {
+                        "target-value": [
+                          {
+                            "target": 65
+                          }
+                        ]
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        }
       }
     ]
   }

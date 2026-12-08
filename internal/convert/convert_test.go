@@ -548,3 +548,91 @@ func TestSystemJobsGetNoSpread(t *testing.T) {
 		t.Error("a DaemonSet runs on every node: no spread")
 	}
 }
+
+// NK-12: a group's scaling block becomes a HorizontalPodAutoscaler.
+func TestScalingBecomesAnHPA(t *testing.T) {
+	// The policy as HCL blocks decode to JSON: lists of single-key maps.
+	r := convertJSON(t, `{"ID": "api", "TaskGroups": [{"Name": "web", "Count": 3,
+	  "Scaling": {"Enabled": true, "Min": 2, "Max": 10, "Policy": {
+	    "cooldown": "2m",
+	    "check": [
+	      {"cpu": [{"source": "nomad-apm", "query": "avg_cpu", "strategy": [{"target-value": [{"target": 70}]}]}]},
+	      {"mem": [{"source": "nomad-apm", "query": "avg_memory", "strategy": [{"target-value": [{"target": 80}]}]}]},
+	      {"rps": [{"source": "prometheus", "query": "sum(rate(http_requests_total[1m]))", "strategy": [{"target-value": [{"target": 100}]}]}]}
+	    ]}},
+	  "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"}, "Resources": {"CPU": 500, "MemoryMB": 256}}]}]}`)
+	hpa := find(t, r, "HorizontalPodAutoscaler", "api-web")
+	if get(t, hpa, "apiVersion") != "autoscaling/v2" {
+		t.Error("autoscaling/v2")
+	}
+	if get(t, hpa, "spec.scaleTargetRef.kind") != "Deployment" || get(t, hpa, "spec.scaleTargetRef.name") != "api-web" {
+		t.Error("it scales the group's Deployment")
+	}
+	if get(t, hpa, "spec.minReplicas") != 2 || get(t, hpa, "spec.maxReplicas") != 10 {
+		t.Error("min and max")
+	}
+	m := "spec.metrics."
+	if get(t, hpa, m+"0.resource.name") != "cpu" || get(t, hpa, m+"0.resource.target.averageUtilization") != 70 {
+		t.Error("avg_cpu at 70% is cpu utilization 70")
+	}
+	if get(t, hpa, m+"1.resource.name") != "memory" || get(t, hpa, m+"1.resource.target.averageUtilization") != 80 {
+		t.Error("avg_memory at 80% is memory utilization 80")
+	}
+	if has(hpa, m+"2") {
+		t.Error("the prometheus check is not a resource metric")
+	}
+	if get(t, hpa, "spec.behavior.scaleDown.stabilizationWindowSeconds") != 120 {
+		t.Error("cooldown 2m as a 120 s scale-down window")
+	}
+	if !noteAbout(r, Approximated, "cooldown") {
+		t.Error("cooldown is approximated")
+	}
+	if !noteAbout(r, NotTranslated, "rps", "prometheus", "KEDA") {
+		t.Error("a prometheus check is reported, with KEDA or prometheus-adapter")
+	}
+	if noteAbout(r, NotTranslated, "scaling policy") {
+		t.Error("a translated scaling block is not reported as a whole")
+	}
+}
+
+// The same policy as nested maps, the other shape the JSON can take.
+func TestScalingPolicyAsMaps(t *testing.T) {
+	r := convertJSON(t, `{"ID": "api", "TaskGroups": [{"Name": "web",
+	  "Scaling": {"Min": 1, "Max": 4, "Policy": {"check": {"cpu": {"source": "nomad-apm", "query": "avg_cpu-allocated",
+	    "strategy": {"target-value": {"target": 65}}}}}},
+	  "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"}}]}]}`)
+	hpa := find(t, r, "HorizontalPodAutoscaler", "api-web")
+	if get(t, hpa, "spec.metrics.0.resource.target.averageUtilization") != 65 {
+		t.Error("avg_cpu-allocated at 65 is cpu utilization 65")
+	}
+}
+
+func TestScalingThatCannotBeAnHPA(t *testing.T) {
+	disabled := convertJSON(t, `{"ID": "a", "TaskGroups": [{"Name": "g", "Scaling": {"Enabled": false, "Min": 1, "Max": 3},
+	  "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"}}]}]}`)
+	for _, o := range disabled.Objects {
+		if k, _ := o.Get("kind"); k == "HorizontalPodAutoscaler" {
+			t.Error("a disabled scaling block writes no HPA")
+		}
+	}
+	if !noteAbout(disabled, Approximated, "disabled") {
+		t.Error("a disabled block is said, not dropped")
+	}
+	// No check the HPA understands: min and max alone would make an HPA that never scales.
+	none := convertJSON(t, `{"ID": "a", "TaskGroups": [{"Name": "g", "Scaling": {"Min": 1, "Max": 3,
+	  "Policy": {"check": [{"q": [{"source": "datadog", "query": "x"}]}]}},
+	  "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"}}]}]}`)
+	for _, o := range none.Objects {
+		if k, _ := o.Get("kind"); k == "HorizontalPodAutoscaler" {
+			t.Error("no resource metric: no HPA")
+		}
+	}
+	if !noteAbout(none, NotTranslated, "datadog") {
+		t.Error("the check is reported")
+	}
+	batch := convertJSON(t, `{"ID": "b", "Type": "batch", "TaskGroups": [{"Name": "g", "Scaling": {"Min": 1, "Max": 3},
+	  "Tasks": [{"Name": "t", "Driver": "docker", "Config": {"image": "app:1"}}]}]}`)
+	if !noteAbout(batch, NotTranslated, "scaling", "batch") {
+		t.Error("scaling a batch job has no HPA equivalent: reported")
+	}
+}

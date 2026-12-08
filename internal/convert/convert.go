@@ -21,6 +21,8 @@
 //	update                   rolling update: max_parallel → maxSurge, min_healthy_time →
 //	                         minReadySeconds, healthy_deadline → progressDeadlineSeconds
 //	template, static         ConfigMap mounted where Nomad renders it (/local, /secrets)
+//	scaling (nomad-apm)      HorizontalPodAutoscaler: avg_cpu / avg_memory target-value →
+//	                         Resource utilization, min/max, cooldown → scale-down window (NK-12)
 //	spread, datacenters      topologySpreadConstraints, ScheduleAnyway: datacenter → zone,
 //	                         hostname → kubernetes.io/hostname, node.class/meta.* → a label (NK-11)
 //	constraint, equality     nodeSelector: kernel → kubernetes.io/os, cpu.arch →
@@ -308,9 +310,9 @@ func (c *converter) group(g *nomad.TaskGroup) {
 	if g.Count != nil {
 		count = *g.Count
 	}
-	if len(g.Scaling) > 0 && string(g.Scaling) != "null" {
-		c.note(NotTranslated, where, "scaling policy",
-			"a HorizontalPodAutoscaler (CPU, memory, or custom metrics through an adapter or KEDA)")
+	if g.Scaling != nil && c.job.Type != "service" {
+		c.note(NotTranslated, where, "scaling on a "+c.job.Type+" job",
+			"a HorizontalPodAutoscaler scales a Deployment or a StatefulSet; a batch or system workload has nothing to scale")
 	}
 	update := g.Update
 	if update == nil {
@@ -324,6 +326,7 @@ func (c *converter) group(g *nomad.TaskGroup) {
 		spec.Set("template", tmpl)
 		c.objs = append(c.objs, yaml.M("apiVersion", "apps/v1", "kind", "Deployment",
 			"metadata", c.metadata(name, g), "spec", spec))
+		c.hpa(g, where, name)
 	case c.job.Type == "system":
 		spec := yaml.M("selector", yaml.M("matchLabels", c.selector(g)))
 		if update != nil && update.MaxParallel != nil && *update.MaxParallel > 0 {

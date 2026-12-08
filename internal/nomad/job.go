@@ -43,7 +43,7 @@ type TaskGroup struct {
 	Update        *Update
 	Volumes       map[string]Volume
 	RestartPolicy json.RawMessage
-	Scaling       json.RawMessage
+	Scaling       *Scaling
 }
 
 // Task is a container, when its driver is docker or podman.
@@ -163,6 +163,15 @@ type VolumeMount struct {
 	Volume      string
 	Destination string
 	ReadOnly    bool
+}
+
+// Scaling is a group's scaling block, read by the Nomad Autoscaler. Policy is free-form: the
+// autoscaler's plugins define it, and HCL blocks decode to nested maps or to lists of them.
+type Scaling struct {
+	Enabled *bool
+	Min     int
+	Max     int
+	Policy  map[string]any
 }
 
 // Spread asks the scheduler to spread allocations over the values of a node attribute.

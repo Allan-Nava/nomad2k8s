@@ -75,7 +75,7 @@
     <h2 id="look">At a glance</h2>
 <pre class="term" tabindex="0"><code><span class="dim">$</span> nomad job run -output web.nomad.hcl &gt; web.json
 <span class="dim">$</span> nomad2k8s web.json &gt; web.yaml
-4 objects written; 8 fields not translated, 6 approximated
+5 objects written; 8 fields not translated, 7 approximated
 
 <span class="bad">[not translated]</span> group "api": canary = 1
   → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step
@@ -136,11 +136,12 @@
           <tr><td><code>constraint</code> on <code>${node.class}</code>, <code>${meta.*}</code></td><td><code>nodeSelector</code> on a node label</td><td>the label must be put on the nodes: reported</td></tr>
           <tr><td><code>spread</code>, several <code>datacenters</code></td><td><code>topologySpreadConstraints</code> on zone, hostname or a node label, <code>ScheduleAnyway</code></td><td>datacenters as zones and target percentages: approximated</td></tr>
           <tr><td>other <code>constraint</code>s, <code>affinity</code></td><td>—</td><td>reported, with nodeAffinity, podAntiAffinity</td></tr>
-          <tr><td><code>volume</code>, <code>artifact</code>, <code>scaling</code></td><td>—</td><td>reported</td></tr>
+          <tr><td><code>scaling</code> (nomad-apm CPU or memory)</td><td>a HorizontalPodAutoscaler</td><td>other sources: reported, with KEDA; <code>cooldown</code> approximated</td></tr>
+          <tr><td><code>volume</code>, <code>artifact</code></td><td>—</td><td>reported</td></tr>
         </tbody>
       </table>
     </div>
-    <p>Several of the "reported" rows are planned as manifests in the next versions: an HPA, claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
+    <p>Several of the "reported" rows are planned as manifests in the next versions: claims for CSI volumes, an Argo Rollout for a canary. See the <a href="https://github.com/Allan-Nava/nomad2k8s/blob/main/ROADMAP.md">roadmap</a>.</p>
   </section>
 
   <section aria-labelledby="start">

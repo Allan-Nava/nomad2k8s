@@ -16,7 +16,7 @@ One static Go binary, zero dependencies.
 ```console
 $ nomad job run -output web.nomad.hcl > web.json
 $ nomad2k8s web.json > web.yaml
-4 objects written; 8 fields not translated, 6 approximated
+5 objects written; 8 fields not translated, 7 approximated
 
 [not translated] group "api": canary = 1
   → a Deployment has no canary: Argo Rollouts (or Flagger) shifts traffic step by step and can promote or abort on metrics
@@ -192,7 +192,8 @@ anything was not translated.
 | `constraint` on `${node.class}`, `${meta.<key>}` (equality) | `nodeSelector` on `node-class`, `<key>` | the label must be put on the nodes: reported with the `kubectl label` |
 | `spread` on `${node.datacenter}`, a hostname, `${node.class}`, `${meta.<key>}`; several `datacenters` | `topologySpreadConstraints` (`maxSkew: 1`, `ScheduleAnyway`) on `topology.kubernetes.io/zone`, `kubernetes.io/hostname`, or the node label | datacenters as zones and target percentages: reported (approximated); a system job gets none |
 | other `constraint`s, `affinity` | — | reported, with nodeAffinity / podAntiAffinity (`distinct_hosts`) |
-| `volume`, `volume_mount`, `artifact`, `scaling` | — | reported: hostPath is a security decision, not a translation |
+| `scaling` with nomad-apm `avg_cpu` / `avg_memory` checks (`target-value`) | a HorizontalPodAutoscaler (`autoscaling/v2`): `min`/`max`, CPU or memory utilization, `cooldown` → scale-down window | other sources (Prometheus, Datadog…): reported, with KEDA or prometheus-adapter; disabled or on batch/system: reported |
+| `volume`, `volume_mount`, `artifact` | — | reported: hostPath is a security decision, not a translation |
 
 Every object carries `app.kubernetes.io/name` (the job), `app.kubernetes.io/component` (the
 group) and `app.kubernetes.io/managed-by: nomad2k8s`. Job `meta` becomes `nomad.meta/<key>`

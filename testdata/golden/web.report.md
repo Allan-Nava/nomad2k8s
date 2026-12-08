@@ -1,6 +1,6 @@
 # nomad2k8s report: job `web`
 
-4 objects written; **8 fields not translated**, 6 approximated.
+5 objects written; **8 fields not translated**, 7 approximated.
 
 | | Where | What | In Kubernetes |
 |---|---|---|---|
@@ -16,5 +16,6 @@
 | 🟡 approximated | group "api", task "api" | template "local/app.conf" change_mode restart | a changed ConfigMap does not restart the pod: roll it (kubectl rollout restart), or use a reloader |
 | 🟡 approximated | group "api", task "api" | cpu = 500 MHz as 500m | Nomad counts MHz, Kubernetes cores: this assumes 1000 MHz is one core. Nomad CPU is a share, not a cap, so no CPU limit is set |
 | 🟡 approximated | job "web" | datacenters dc1, dc2 as an even spread across zones | assumes one cluster across zones that stand for the data centres; with a cluster per data centre, deploy to each instead |
+| 🟡 approximated | group "api" | scaling cooldown 3m as a scale-down stabilization window | Nomad waits after any action; the HPA's window only holds back scaling down |
 | 🟡 approximated | group "api", service "web-api" | ingressClassName not set: the cluster's default IngressClass serves it | pass --ingress-class with the class of your controller (kubectl get ingressclass) |
 | 🟡 approximated | group "api", service "web-api" | tls for shop.example.com needs the certificate in the Secret web-api-tls | cert-manager with an Issuer creates it: annotate the Ingress with cert-manager.io/cluster-issuer, or create the Secret by hand |
