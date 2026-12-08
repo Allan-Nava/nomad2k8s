@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-08
+
+The first release. A Nomad job in its JSON form becomes Kubernetes manifests, and every field
+with no equivalent is in a report that says what to do instead: the mechanical half of a
+migration, done, and the other half written down. Constraints on the kernel, the architecture,
+node classes and meta already become a nodeSelector, and Traefik routers an Ingress or an
+HTTPRoute. Binaries, a signed multi-arch image and a Homebrew cask come from one tag; the site is
+<https://allan-nava.github.io/nomad2k8s/>.
+
 ### Added
 
 - **Releases: binaries, a Docker image and a Homebrew cask** (NK-18). From one tag: archives
@@ -34,4 +43,11 @@ All notable changes to this project are documented here. The format follows
   and ConfigMaps for static templates. Everything without an equivalent — canary, auto_revert,
   Vault and Consul templates, constraints, datacenters, volumes, tags — is in the report with
   what to do in Kubernetes. Text or markdown report, one file per object with `-o`, `--strict`
-  exits 3. Zero dependencies.
+  exits 3. Zero dependencies. The manifests of the example jobs are golden files, validated
+  against the Kubernetes schemas with kubeconform in CI (NK-8).
+
+- **A logo and a site**: <https://allan-nava.github.io/nomad2k8s/>, with the mapping table, the
+  report, how to install and how to use it in CI.
+
+[Unreleased]: https://github.com/Allan-Nava/nomad2k8s/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/Allan-Nava/nomad2k8s/releases/tag/v0.1.0

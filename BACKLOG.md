@@ -9,39 +9,39 @@ from this file (`npx backlogsync roadmap`) and never edited by hand.
 - [ ] **NK-99 — Short name**: what it is, why, what it touches. <!-- nk: prio=high size=M labels=convert -->
 ```
 
-## v0.1.0 — A job in, manifests and a report out <!-- ms: phase=now -->
+## v0.1.0 — A job in, manifests and a report out <!-- ms: phase=shipped -->
 
 The smallest converter that is honest: the common shape of a Nomad job becomes manifests, and
 everything else is in the report with what to do about it.
 
 - [x] **NK-1 — Read the job as JSON**: the form `nomad job run -output` and `nomad job inspect`
   print, wrapped or bare; HCL is refused with the command that turns it into JSON, because Nomad
-  is the parser that knows its own syntax. No dependencies. <!-- nk: prio=high size=S labels=cli ver=main -->
+  is the parser that knows its own syntax. No dependencies. <!-- nk: prio=high size=S labels=cli ver=0.1.0 -->
 - [x] **NK-2 — Job types to workloads**: service → Deployment per group, system → DaemonSet,
   batch → Job, periodic batch → CronJob (schedule, time zone, prohibit_overlap as Forbid);
-  sysbatch reported. Count as replicas (parallelism for a Job). <!-- nk: prio=high size=M labels=convert ver=main -->
+  sysbatch reported. Count as replicas (parallelism for a Job). <!-- nk: prio=high size=M labels=convert ver=0.1.0 -->
 - [x] **NK-3 — Tasks to containers**: docker and podman tasks become containers (image,
   entrypoint or command, args, env); prestart tasks init containers, prestart sidecars native
-  sidecars; other drivers, poststart/poststop and unknown docker options reported. <!-- nk: prio=high size=M labels=convert ver=main -->
+  sidecars; other drivers, poststart/poststop and unknown docker options reported. <!-- nk: prio=high size=M labels=convert ver=0.1.0 -->
 - [x] **NK-4 — Ports, services and checks**: `to` (or the reserved value) as containerPort and
   NOMAD_PORT_<label> in env; a Consul service as a Service on the named port; the first check as
   the readiness probe (a Consul check gates traffic), with check_restart also a liveness probe.
-  A dynamic port without `to`, tags, Connect reported. <!-- nk: prio=high size=M labels=convert ver=main -->
+  A dynamic port without `to`, tags, Connect reported. <!-- nk: prio=high size=M labels=convert ver=0.1.0 -->
 - [x] **NK-5 — Resources and updates**: memory request and limit (memory_max), CPU MHz as
   millicores with the assumption reported and no CPU limit (Nomad CPU is a share); max_parallel,
   min_healthy_time and healthy_deadline as the rolling update; canary and auto_revert reported
-  with Argo Rollouts. <!-- nk: prio=high size=S labels=convert ver=main -->
+  with Argo Rollouts. <!-- nk: prio=high size=S labels=convert ver=0.1.0 -->
 - [x] **NK-6 — Templates and the rest of the report**: a static template as a ConfigMap mounted
   where Nomad renders it (/local, /secrets), static env templates as env; consul-template reads
   (Vault, Consul), vault, constraints, datacenters, volumes, artifacts, scaling reported with the
-  Kubernetes way. <!-- nk: prio=high size=M labels=report ver=main -->
+  Kubernetes way. <!-- nk: prio=high size=M labels=report ver=0.1.0 -->
 - [x] **NK-7 — CLI**: stdout or one file per object (`-o`), the report as text or markdown on
   stderr, `--strict` exits 3 when something was not translated; golden files for three jobs, and
-  the YAML writer in-tree. <!-- nk: prio=high size=S labels=cli ver=main -->
+  the YAML writer in-tree. <!-- nk: prio=high size=S labels=cli ver=0.1.0 -->
 - [x] **NK-8 — Validated against Kubernetes**: CI runs kubeconform over the golden manifests
   (strict, the cluster's schemas), so a manifest that a cluster would refuse fails the build.
   Done: the first run on GitHub found the five golden resources valid against Kubernetes 1.33.
-  <!-- nk: prio=high size=S labels=ci ver=main -->
+  <!-- nk: prio=high size=S labels=ci ver=0.1.0 -->
 
 ## v0.2.0 — Write the common fixes, not only report them <!-- ms: phase=next -->
 
@@ -54,7 +54,7 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   os and arch exactly, a node class or meta value as `node-class`/`<key>` with an approximated
   note giving the `kubectl label` to run; two constraints wanting different values of one label
   reported as a conflict; other operands reported, `distinct_hosts` with podAntiAffinity.
-  <!-- nk: prio=med size=S labels=convert ver=main -->
+  <!-- nk: prio=med size=S labels=convert ver=0.1.0 -->
 - [x] **NK-10 — Ingress from routing tags**: Traefik's `traefik.http.routers.*.rule=Host(…)`
   tags become an Ingress (or a Gateway API HTTPRoute, by flag) for the service. Done: rules of
   `Host`, `PathPrefix` and `Path` joined by `&&` become rules (one per host, Prefix or Exact) on
@@ -63,7 +63,7 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   httproute --gateway ns/name`, one HTTPRoute per host set. `traefik.enable`, the standard
   entrypoints and the services' port are consumed; middlewares, `||`, `!`, other matchers and
   unknown Traefik tags reported. The HTTPRoute is tested, not yet kubeconform-validated (it is a
-  CRD). <!-- nk: prio=med size=M labels=convert,cli ver=main -->
+  CRD). <!-- nk: prio=med size=M labels=convert,cli ver=0.1.0 -->
 - [ ] **NK-11 — Spread and datacenters**: `spread` on `${node.datacenter}` and a multi-dc job
   become topologySpreadConstraints on topology.kubernetes.io/zone. <!-- nk: prio=low size=S labels=convert -->
 - [ ] **NK-12 — Scaling to an HPA**: a group's scaling block with CPU or memory targets as a
@@ -78,7 +78,7 @@ Turn the most frequent "not translated" into manifests, each still marked in the
   jobs and diffed against the golden files; CI builds the source `Dockerfile` and does the same,
   and runs `goreleaser check`; `brew.yml` installs the cask on macOS runners. Documented: four
   ways to install, cosign verification, the image's stdin/mount/user use, GitLab CI and GitHub
-  Actions examples, the release steps. <!-- nk: prio=high size=M labels=ci,docs ver=main -->
+  Actions examples, the release steps. <!-- nk: prio=high size=M labels=ci,docs ver=0.1.0 -->
 
 ## v0.3.0 — For a real migration <!-- ms: phase=later -->
 
