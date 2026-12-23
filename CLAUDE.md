@@ -35,6 +35,7 @@ cmd/nomad2k8s/        the CLI; main_test.go holds the golden tests
 internal/nomad/       the job's JSON model and Parse
 internal/convert/     the mapping and the notes
 internal/yaml/        the ordered YAML writer (write-only)
+scripts/              actions_resolve.sh: every `uses:` ref in the workflows exists
 testdata/*.json       example jobs; testdata/golden/ their manifests and reports
 Dockerfile            the image from a checkout; Dockerfile.release the image GoReleaser publishes
 .goreleaser.yaml      binaries, image, cask, SBOMs, signatures
@@ -59,6 +60,8 @@ A changed mapping or flag changes `docs/index.html` too (its table and its examp
 - **Every `uses:` ref must exist**: `scripts/actions_resolve.sh` (in CI) checks each one, because
   GitHub resolves actions only when a workflow runs and `release.yml` runs only on a tag. Some
   actions publish no major tag (`sigstore/cosign-installer`): pin their full version.
+- `release-dry-run.yml` runs the release without publishing, signatures included but not the image: use it after a
+  change to `.goreleaser.yaml` or `release.yml`, before a tag finds the mistake.
 - The cask's quarantine hook is in Homebrew's install-steps DSL with `must_succeed: false`
   (as segcheck SC-108); `brew.yml` installs it on macOS runners after each release.
 - **The documentation is part of the change.** A new flag, install path or image detail goes in
